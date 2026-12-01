@@ -5,6 +5,13 @@ import {
   ASTEROID_BELT_OUTER_AU,
   ASTEROID_BELT_THICKNESS_AU
 } from "/data/solar-system.js";
+import {
+  AMBIENT_LIGHT_COLOR,
+  AMBIENT_LIGHT_INTENSITY,
+  SUNLIGHT_COLOR,
+  SUNLIGHT_DECAY,
+  SUNLIGHT_INTENSITY
+} from "./lighting.js";
 
 export function addAsteroidBelts(context) {
   const asteroidBelt = addParticleBelt(
@@ -51,24 +58,28 @@ function addParticleBelt(context, innerAU, outerAU, count, thicknessAU, initialS
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uMap: { value: particleTexture },
-      uAmbientColor: { value: new THREE.Color(0x91a7bb) },
-      uAmbientIntensity: { value: 0.28 },
-      uSunColor: { value: new THREE.Color(0xffe7c4) },
-      uSunIntensity: { value: 0.65 }
+      uAmbientColor: { value: new THREE.Color(AMBIENT_LIGHT_COLOR) },
+      uAmbientIntensity: { value: AMBIENT_LIGHT_INTENSITY },
+      uSunColor: { value: new THREE.Color(SUNLIGHT_COLOR) },
+      uSunIntensity: { value: SUNLIGHT_INTENSITY },
+      uSunDecay: { value: SUNLIGHT_DECAY }
     },
     vertexShader: `
       varying vec3 vColor;
       varying vec3 vWorldPosition;
       varying vec3 vSunDirectionView;
+      varying float vViewFade;
 
       void main() {
         vec4 worldPosition = modelMatrix * vec4(position, 1.0);
         vec4 viewPosition = viewMatrix * worldPosition;
+        float viewDepth = max(-viewPosition.z, 0.0);
         vColor = color;
         vWorldPosition = worldPosition.xyz;
         vSunDirectionView = normalize((viewMatrix * vec4(-worldPosition.xyz, 0.0)).xyz);
+        vViewFade = clamp(inversesqrt(1.0 + viewDepth / 20.0), 0.45, 1.0);
         gl_Position = projectionMatrix * viewPosition;
-        gl_PointSize = 4.0;
+        gl_PointSize = clamp(4.0 * inversesqrt(1.0 + viewDepth / 12.0), 1.0, 4.0);
       }
     `,
     fragmentShader: `
@@ -77,10 +88,12 @@ function addParticleBelt(context, innerAU, outerAU, count, thicknessAU, initialS
       uniform float uAmbientIntensity;
       uniform vec3 uSunColor;
       uniform float uSunIntensity;
+      uniform float uSunDecay;
 
       varying vec3 vColor;
       varying vec3 vWorldPosition;
       varying vec3 vSunDirectionView;
+      varying float vViewFade;
 
       void main() {
         vec2 point = gl_PointCoord * 2.0 - 1.0;
@@ -90,14 +103,14 @@ function addParticleBelt(context, innerAU, outerAU, count, thicknessAU, initialS
         vec3 normalView = normalize(vec3(point, sqrt(max(1.0 - radiusSquared, 0.0))));
         float lambert = max(dot(normalView, normalize(vSunDirectionView)), 0.0);
         float distanceSquared = dot(vWorldPosition, vWorldPosition);
-        float attenuation = 1.0 / max(distanceSquared / 900.0, 1.0);
+        float attenuation = 1.0 / pow(max(distanceSquared, 0.0001), uSunDecay * 0.5);
         vec3 lighting = uAmbientColor * uAmbientIntensity
           + uSunColor * (uSunIntensity * lambert * attenuation);
         vec4 albedo = texture2D(uMap, gl_PointCoord);
         albedo.rgb = sRGBTransferEOTF(albedo).rgb;
         float edgeAlpha = 1.0 - smoothstep(0.82, 1.0, radiusSquared);
 
-        gl_FragColor = vec4(albedo.rgb * vColor * lighting, albedo.a * edgeAlpha * 0.86);
+        gl_FragColor = vec4(albedo.rgb * vColor * lighting, albedo.a * edgeAlpha * 0.78 * vViewFade);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

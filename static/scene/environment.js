@@ -1,5 +1,12 @@
 import * as THREE from "three";
 import { CAMERA_TRAIL_AU } from "/data/solar-system.js";
+import {
+  AMBIENT_LIGHT_COLOR,
+  AMBIENT_LIGHT_INTENSITY,
+  SUNLIGHT_COLOR,
+  SUNLIGHT_DECAY,
+  SUNLIGHT_INTENSITY
+} from "./lighting.js";
 
 const BASE_CAMERA_FOV = 60;
 const CAMERA_SPRING_RATE = 32;
@@ -157,8 +164,8 @@ export function resizeScene({ root, renderer, camera }) {
 }
 
 function addLighting(scene) {
-  scene.add(new THREE.AmbientLight(0x91a7bb, 0.18));
-  const sunlight = new THREE.PointLight(0xffe7c4, 3.2, 0, 2);
+  scene.add(new THREE.AmbientLight(AMBIENT_LIGHT_COLOR, AMBIENT_LIGHT_INTENSITY));
+  const sunlight = new THREE.PointLight(SUNLIGHT_COLOR, SUNLIGHT_INTENSITY, 0, SUNLIGHT_DECAY);
   sunlight.position.set(0, 0, 0);
   sunlight.name = "Sunlight · point source at the heliocentric origin";
   scene.add(sunlight);
