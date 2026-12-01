@@ -12,8 +12,12 @@ import {
 const APPROACH_REFRESH_MS = 120;
 const MAX_FRAME_SECONDS = 0.05;
 const TURN_RATE = 0.82;
+const ACCELERATION_RATE_PERCENT_PER_SECOND = 180;
+const DECELERATION_RATE_PERCENT_PER_SECOND = 240;
+const AIM_MIN_MARGIN_PX = 24;
 
-export function createFlightController({ ship, startPosition, destinations, navigation }) {
+// getAimView() -> { fovDegrees, viewportHeightPx } of the camera whose centre reticle follows ship forward.
+export function createFlightController({ ship, startPosition, destinations, navigation, getAimView }) {
   const activeKeys = new Set();
   let selectedTarget = null;
   let autopilot = false;
@@ -23,11 +27,15 @@ export function createFlightController({ ship, startPosition, destinations, navi
   let previousTime = 0;
   let lastDisplayFrame = -1;
   let speedPercent = DEFAULT_SPEED_PERCENT;
+  const actualVelocityPercent = new THREE.Vector2();
+  let motionResetPending = false;
   let timeWarp = DEFAULT_TIME_WARP;
   let routeStartDistanceAU = 1;
-  let yaw = -Math.PI / 2;
-  let pitch = -0.02;
+  const startForward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).normalize();
+  let yaw = Math.atan2(-startForward.x, -startForward.z);
+  let pitch = Math.asin(THREE.MathUtils.clamp(startForward.y, -1, 1));
   let approachingDestination = null;
+  let lastAimedDestination = null;
 
   function applyHeading(direction) {
     const normalized = direction.clone().normalize();
@@ -53,6 +61,7 @@ export function createFlightController({ ship, startPosition, destinations, navi
       return false;
     }
     hasArrived = false;
+    actualVelocityPercent.set(0, actualVelocityPercent.length());
     autopilot = true;
     routeStartDistanceAU = ship.position.distanceTo(navigation.destinationPosition(selectedTarget));
     waypoints = navigation.buildAutopilotWaypoints(selectedTarget);
@@ -92,13 +101,16 @@ export function createFlightController({ ship, startPosition, destinations, navi
 
   function reset() {
     ship.position.copy(startPosition);
-    applyHeading(new THREE.Vector3(1, 0, 0));
+    applyHeading(startForward);
+    actualVelocityPercent.set(0, 0);
+    motionResetPending = true;
     previousTime = 0;
     lastDisplayFrame = -1;
     cancelAutopilot();
     hasArrived = false;
     activeKeys.clear();
     approachingDestination = null;
+    lastAimedDestination = null;
     routeStartDistanceAU = selectedTarget
       ? ship.position.distanceTo(navigation.destinationPosition(selectedTarget))
       : 0;
@@ -108,6 +120,7 @@ export function createFlightController({ ship, startPosition, destinations, navi
   function update(time) {
     const deltaSeconds = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, MAX_FRAME_SECONDS);
     previousTime = time;
+    const previousSpeedPercent = actualVelocityPercent.length();
     const turnSpeed = TURN_RATE * deltaSeconds;
     if (activeKeys.has("arrowleft")) yaw += turnSpeed;
     if (activeKeys.has("arrowright")) yaw -= turnSpeed;
@@ -116,23 +129,50 @@ export function createFlightController({ ship, startPosition, destinations, navi
     ship.rotation.order = "YXZ";
     ship.rotation.set(pitch, yaw, 0, "YXZ");
 
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).normalize();
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(ship.quaternion).normalize();
-    const movement = new THREE.Vector3();
-    if (activeKeys.has("w")) movement.add(forward);
-    if (activeKeys.has("s")) movement.sub(forward);
-    if (activeKeys.has("d")) movement.add(right);
-    if (activeKeys.has("a")) movement.sub(right);
+    if (autopilot && selectedTarget) {
+      updateAutopilot(deltaSeconds);
+    } else {
+      const movementIntent = new THREE.Vector2(
+        (Number(activeKeys.has("d")) - Number(activeKeys.has("a"))) * 0.25,
+        Number(activeKeys.has("w")) - Number(activeKeys.has("s"))
+      );
+      if (movementIntent.lengthSq() > 1) movementIntent.normalize();
+      const targetVelocity = movementIntent.multiplyScalar(speedPercent);
+      approachVelocity(actualVelocityPercent, targetVelocity, deltaSeconds);
 
-    const distancePerSecondAU = (LIGHT_SPEED_KM_S * speedPercent / 100 / AU_KM) * timeWarp;
-    if (autopilot && selectedTarget) updateAutopilot(deltaSeconds, distancePerSecondAU);
-    else if (movement.lengthSq() > 0) {
-      const direction = movement.normalize();
-      const requestedDistance = distancePerSecondAU * deltaSeconds;
-      ship.position.addScaledVector(direction, navigation.avoidBodyCollision(direction, requestedDistance));
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).normalize();
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(ship.quaternion).normalize();
+      const movement = forward.multiplyScalar(actualVelocityPercent.y)
+        .addScaledVector(right, actualVelocityPercent.x);
+      if (movement.lengthSq() > 0) {
+        const direction = movement.normalize();
+        const speedPerSecondAU = LIGHT_SPEED_KM_S / 100 / AU_KM * timeWarp;
+        const requestedDistance = actualVelocityPercent.length() * speedPerSecondAU * deltaSeconds;
+        ship.position.addScaledVector(direction, navigation.avoidBodyCollision(direction, requestedDistance));
+      }
     }
 
-    if (!selectedTarget) return { shouldRender: false };
+    const thrust = THREE.MathUtils.clamp(actualVelocityPercent.length() / MAX_SPEED_PERCENT, 0, 1);
+    const currentSpeedPercent = actualVelocityPercent.length();
+    const acceleration = deltaSeconds > 0
+      ? THREE.MathUtils.clamp(
+        (currentSpeedPercent - previousSpeedPercent) /
+          (ACCELERATION_RATE_PERCENT_PER_SECOND * deltaSeconds),
+        0,
+        1
+      )
+      : 0;
+    const braking = deltaSeconds > 0
+      ? THREE.MathUtils.clamp(
+        (previousSpeedPercent - currentSpeedPercent) /
+          (DECELERATION_RATE_PERCENT_PER_SECOND * deltaSeconds),
+        0,
+        1
+      )
+      : 0;
+    const motionReset = motionResetPending;
+    motionResetPending = false;
+    if (!selectedTarget) return { shouldRender: false, thrust, acceleration, braking, motionReset };
 
     const targetPosition = navigation.destinationPosition(selectedTarget);
     const rangeAU = ship.position.distanceTo(targetPosition);
@@ -156,14 +196,19 @@ export function createFlightController({ ship, startPosition, destinations, navi
       rangeKm,
       progress,
       statusText: getStatusText(progress),
-      approachingDestination
+      approachingDestination,
+      thrust,
+      acceleration,
+      braking,
+      motionReset
     };
   }
 
-  function updateAutopilot(deltaSeconds, distancePerSecondAU) {
+  function updateAutopilot(deltaSeconds) {
     const waypoint = waypoints[waypointIndex];
     if (!waypoint) {
       cancelAutopilot();
+      approachVelocity(actualVelocityPercent, new THREE.Vector2(), deltaSeconds);
       return;
     }
     const offset = waypoint.clone().sub(ship.position);
@@ -175,28 +220,77 @@ export function createFlightController({ ship, startPosition, destinations, navi
       } else {
         cancelAutopilot();
         hasArrived = true;
+        actualVelocityPercent.set(0, 0);
       }
       return;
     }
     applyHeading(offset);
-    const direction = offset.normalize();
-    const requestedDistance = Math.min(distancePerSecondAU * deltaSeconds, distance);
-    ship.position.addScaledVector(direction, navigation.avoidBodyCollision(direction, requestedDistance));
+    approachVelocity(actualVelocityPercent, new THREE.Vector2(0, speedPercent), deltaSeconds);
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).normalize();
+    const movement = forward.multiplyScalar(actualVelocityPercent.y);
+    if (movement.lengthSq() === 0) return;
+    const direction = movement.normalize();
+    const speedPerSecondAU = LIGHT_SPEED_KM_S / 100 / AU_KM * timeWarp;
+    const requestedDistance = actualVelocityPercent.length() * speedPerSecondAU * deltaSeconds;
+    const distanceAlongRoute = direction.dot(offset) > 0 ? Math.min(requestedDistance, distance) : requestedDistance;
+    ship.position.addScaledVector(direction, navigation.avoidBodyCollision(direction, distanceAlongRoute));
   }
 
   function findApproachingDestination() {
     let closestDestination = null;
     let closestRangeAU = Infinity;
+    let aimedDestination = null;
+    let aimedRangeAU = Infinity;
+    let lastAimedStillAimed = false;
+    let lastAimedInRange = false;
+    const aim = getAimBasis();
     for (const destination of destinations.values()) {
-      const rangeAU = ship.position.distanceTo(navigation.destinationPosition(destination));
+      const position = navigation.destinationPosition(destination);
+      const rangeAU = ship.position.distanceTo(position);
       const approachRangeAU = destination.isRegion
         ? destination.approachRangeAU
         : Math.max(100000 / AU_KM, destination.radiusAU * 30);
-      if (rangeAU > approachRangeAU || rangeAU >= closestRangeAU) continue;
-      closestDestination = destination;
-      closestRangeAU = rangeAU;
+      if (rangeAU > approachRangeAU) continue;
+      const isLastAimed = destination === lastAimedDestination;
+      if (isLastAimed) lastAimedInRange = true;
+      if (rangeAU < closestRangeAU) {
+        closestDestination = destination;
+        closestRangeAU = rangeAU;
+      }
+      if (!aim || !isReticleOn(aim, destination, position, rangeAU)) continue;
+      if (isLastAimed) lastAimedStillAimed = true;
+      if (rangeAU < aimedRangeAU) {
+        aimedDestination = destination;
+        aimedRangeAU = rangeAU;
+      }
     }
+    if (lastAimedStillAimed) return lastAimedDestination;
+    if (aimedDestination) {
+      lastAimedDestination = aimedDestination;
+      return aimedDestination;
+    }
+    if (lastAimedInRange) return lastAimedDestination;
+    lastAimedDestination = null;
     return closestDestination;
+  }
+
+  function getAimBasis() {
+    const view = getAimView?.();
+    if (!view || !(view.viewportHeightPx > 0) || !(view.fovDegrees > 0)) return null;
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).normalize();
+    const pixelsPerRadian = view.viewportHeightPx / (2 * Math.tan(view.fovDegrees * Math.PI / 360));
+    return { forward, pixelsPerRadian };
+  }
+
+  function isReticleOn(aim, destination, position, rangeAU) {
+    if (rangeAU <= 0) return true;
+    const offset = position.clone().sub(ship.position);
+    const cosine = aim.forward.dot(offset) / rangeAU;
+    if (cosine <= 0) return false;
+    const angle = Math.acos(Math.min(cosine, 1));
+    const radiusAU = destination.radiusAU > 0 ? destination.radiusAU : 0;
+    const discAngle = rangeAU > radiusAU ? Math.asin(radiusAU / rangeAU) : Math.PI / 2;
+    return angle <= Math.max(discAngle, AIM_MIN_MARGIN_PX / aim.pixelsPerRadian);
   }
 
   function getStatusText(progress) {
@@ -219,6 +313,21 @@ export function createFlightController({ ship, startPosition, destinations, navi
     reset,
     update,
     get speedPercent() { return speedPercent; },
+    get actualSpeedPercent() { return actualVelocityPercent.length(); },
     get selectedTarget() { return selectedTarget; }
   };
+}
+
+function approachVelocity(current, target, deltaSeconds) {
+  const difference = target.clone().sub(current);
+  const remaining = difference.length();
+  if (remaining === 0) return;
+
+  const isDecelerating = target.length() < current.length();
+  const rate = isDecelerating
+    ? DECELERATION_RATE_PERCENT_PER_SECOND
+    : ACCELERATION_RATE_PERCENT_PER_SECOND;
+  const step = rate * deltaSeconds;
+  if (remaining <= step) current.copy(target);
+  else current.addScaledVector(difference, step / remaining);
 }

@@ -29,6 +29,7 @@
       <div id="scene" class="scene" aria-label="Interactive three-dimensional space scene" role="img"></div>
       <div class="scene-vignette" aria-hidden="true"></div>
       <div class="grain" aria-hidden="true"></div>
+      <span class="flight-reticle" aria-hidden="true"></span>
 
       <header class="topbar">
         <a class="wordmark" href="/" aria-label="Into The Stars home">
@@ -50,7 +51,7 @@
       <section class="target" aria-label="Journey destination">
         <label class="eyebrow" for="destination-select">CHARTED DESTINATION</label>
         <h2 id="target-name">Moon</h2>
-        <select id="destination-select" aria-label="Choose a solar system destination">
+        <select id="destination-select" aria-label="Choose a solar system destination" aria-describedby="destination-context-status">
           <option value="sun">Sun</option>
           <option value="mercury">Mercury</option>
           <option value="venus">Venus</option>
@@ -64,15 +65,17 @@
           <option value="asteroidBelt">Main Asteroid Belt</option>
           <option value="kuiperBelt">Kuiper Belt</option>
         </select>
+        <p id="destination-context-status" class="destination-context-status" role="status" aria-live="polite" hidden></p>
+        <button id="destination-context-retry" class="destination-context-retry" type="button" hidden>RETRY DESTINATIONS</button>
         <button id="course-button" class="course-button" type="button">ENGAGE COURSE <span aria-hidden="true">↗</span></button>
-        <p class="target-detail"><span id="target-distance-label">MEAN ORBIT</span><span id="target-distance">384,400 KM FROM EARTH</span></p>
+        <p class="target-detail"><span id="target-distance-label">MEAN ORBIT</span><span id="target-distance">ORBITAL DISTANCE UNAVAILABLE</span></p>
       </section>
 
       <section class="journey" aria-label="Journey progress">
         <div class="journey-heading">
           <div>
               <p class="eyebrow">RANGE TO DESTINATION</p>
-              <p id="distance-value" class="distance-value" aria-live="off">382,724 <span>KM</span></p>
+              <p id="distance-value" class="distance-value" aria-live="off">— <span>KM</span></p>
           </div>
           <div class="progress-copy"><span id="progress-value">0.0</span><span class="progress-unit">%</span><span class="progress-caption">TRAVERSED</span></div>
         </div>
@@ -127,7 +130,7 @@
       <aside id="body-facts" class="body-facts" aria-label="Close approach facts" aria-live="off" aria-hidden="true" hidden>
         <p class="eyebrow">CLOSE APPROACH <span>· REFERENCE NOTES</span></p>
         <h2 id="facts-title">Moon</h2>
-        <dl id="facts-list"></dl>
+        <dl id="facts-list" aria-label="Destination metrics"></dl>
         <section class="claim-group" aria-label="Science claim">
           <p id="science-claim" class="claim-text"></p>
           <p id="history-claim" class="claim-text"></p>
@@ -135,7 +138,7 @@
       </aside>
 
       <footer class="bottom-note">
-        <span><span class="scale-icon">◎</span> BODY SIZES &amp; MEAN ORBITS TO SCALE <i></i> MAPS / BELTS ILLUSTRATIVE</span>
+        <span><span class="scale-icon">◎</span> BODY SIZES &amp; SNAPSHOT POSITIONS TO SCALE · BELTS SCHEMATIC <i></i> MAPS ILLUSTRATIVE</span>
         <button id="credits-toggle" class="credits-toggle" type="button" aria-expanded="false" aria-controls="credits-panel">IMAGE SOURCES <span aria-hidden="true">+</span></button>
       </footer>
 
@@ -144,12 +147,17 @@
         <p class="eyebrow">TEXTURES, SKY &amp; DATA</p>
         <p>Earth · NASA Earth Observatory, Blue Marble: Next Generation</p>
         <p>Moon · NASA Goddard Scientific Visualization Studio, LROC color mosaic</p>
+        <p>Io · <a href="https://astrogeology.usgs.gov/search/map/io_galileo_ssi_voyager_color_merged_global_mosaic_1km" target="_blank" rel="noreferrer">USGS Astrogeology Science Center, Galileo and Voyager</a>. Reduced-resolution color mosaic; coverage varies and poles are interpolated.</p>
+        <p>Phobos · <a href="https://astrogeology.usgs.gov/search/map/phobos_viking_global_mosaic_5m" target="_blank" rel="noreferrer">Phil Stooke/USGS</a>. Reduced-resolution mosaic with artistic treatment; the spherical rendering does not reproduce its irregular shape.</p>
         <p>Sun and planets · Solar System Scope 2K textures, CC BY 4.0. Maps include filled gaps and enhanced color; not all are direct photographs.</p>
         <p>Milky Way panorama · ESO/S. Brunier, CC BY 4.0. Illustrative sky photography, not a star catalog. Supplemental procedural stars remain a separate illustrative layer.</p>
         <p>Main asteroid / Kuiper belts · schematic particle distributions; not individual measured objects.</p>
         <p>Asteroid and Kuiper Belt surfaces use locally generated particle colors and geometry; their rendered thickness and density are illustrative.</p>
         <p>Mean radii · NASA/JPL Planetary Physical Parameters. Mean orbital distances · NASA NSSDCA Fact Sheets.</p>
-        <p class="credits-license">Body radii and orbital distances share AU scale. Circular coplanar paths show mean distances, not live ephemerides. Simulation time compression is separate from the selected ship speed.</p>
+        <p>Fixed body positions · <a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noreferrer">NASA/JPL Horizons</a>, 2026-11-10 00:00 TDB snapshot; heliocentric ICRF vectors. Positions are fixed at this epoch, not live ephemerides.</p>
+        <p>Belt plane alignment · <a href="https://ssd.jpl.nasa.gov/horizons/manual.html#ecliptic" target="_blank" rel="noreferrer">JPL Horizons' fixed J2000.0 IAU76/80 obliquity</a> (84,381.448 arcseconds) applied to schematic ecliptic-plane distributions.</p>
+        <p>Satellite data · NASA/JPL <a href="https://ssd.jpl.nasa.gov/sats/elem/" target="_blank" rel="noreferrer">mean orbital elements</a> and <a href="https://ssd.jpl.nasa.gov/sats/phys_par/" target="_blank" rel="noreferrer">physical parameters</a>. Mean elements are approximate, not live ephemerides; some radii are unavailable.</p>
+        <p class="credits-license">Body radii and snapshot coordinates share AU scale. No orbital paths are drawn; belt particles show illustrative radial regions aligned to the ecliptic. Simulation time compression is separate from the selected ship speed.</p>
         <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank" rel="noreferrer">Earth source ↗</a>
         <a href="https://svs.gsfc.nasa.gov/4720/" target="_blank" rel="noreferrer">Moon source &amp; credit ↗</a>
         <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">Texture pack &amp; license ↗</a>

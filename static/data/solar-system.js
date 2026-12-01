@@ -1,12 +1,15 @@
 export const AU_KM = 149597870.7;
+export const ASTEROID_BELT_INNER_AU = 2.06;
+export const ASTEROID_BELT_OUTER_AU = 3.27;
+export const ASTEROID_BELT_THICKNESS_AU = 0.8;
 export const LIGHT_SPEED_KM_S = 299792.458;
 export const MIN_SPEED_PERCENT = 1;
 export const MAX_SPEED_PERCENT = 99;
 export const DEFAULT_SPEED_PERCENT = 70;
 export const DEFAULT_TIME_WARP = 1;
 export const MIN_ARRIVAL_RANGE_KM = 30000;
-export const CAMERA_TRAIL_AU = 0.00005;
 export const SHIP_LENGTH_AU = 1100 / AU_KM;
+export const CAMERA_TRAIL_AU = 3000 / AU_KM;
 
 export const BODY_DATA = [
   { id: "sun", name: "Sun", radiusKm: 695700, orbitKm: 0, texture: "2k_sun.jpg", kind: "G-type main-sequence star", phase: 0, source: "https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html" },

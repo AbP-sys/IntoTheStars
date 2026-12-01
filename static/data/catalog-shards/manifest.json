@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "dataFile": "../explorable-bodies.json",
+  "asteroidParentId": "asteroidBelt",
+  "snapshotDate": "2026-11-10T00:00:00 TDB",
+  "snapshotEpochTdbJD": 2461354.5,
+  "positionContract": {
+    "originId": "naif:10",
+    "referenceFrame": "ICRF",
+    "epochTdbJD": 2461354.5,
+    "timeScale": "TDB",
+    "coordinateUnit": "km",
+    "source": "JPL Horizons geometric vectors; DE441 planetary solution where provided"
+  }
+}

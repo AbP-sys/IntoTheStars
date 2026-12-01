@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { AU_KM, BODY_DATA } from "/data/solar-system.js";
+import { createDestinationAdapter } from "/data/destination-adapter.js";
 
 export function addSolarSystemBodies(context) {
   const { scene, renderer, bodies, destinations, onTextureError } = context;
@@ -23,7 +24,6 @@ export function addSolarSystemBodies(context) {
     const body = { ...data, position, radiusAU, mesh };
     bodies.set(body.id, body);
     destinations.set(body.id, body);
-    if (data.orbitKm > 0) addOrbitLine(scene, data.orbitKm / AU_KM, 0x76909c, 0.08);
     if (data.id === "earth") addEarthAtmosphere(scene, bodies, radiusAU);
     if (data.id === "saturn") addSaturnRings(scene, onTextureError, position, radiusAU);
   }
@@ -31,26 +31,84 @@ export function addSolarSystemBodies(context) {
   addMoon(context);
 }
 
-function addMoon({ scene, bodies, destinations, onTextureError }) {
+function addMoon(context) {
+  const { scene, bodies, destinations, onTextureError } = context;
   const earth = bodies.get("earth");
-  const moonDistanceAU = 384400 / AU_KM;
-  const moonPosition = earth.position.clone().add(new THREE.Vector3(moonDistanceAU, 0, 0));
+  const fallbackRadiusAU = 1737.4 / AU_KM;
   const moonTexture = new THREE.TextureLoader().load("/assets/moon-lroc-color.jpg", undefined, undefined, onTextureError);
   moonTexture.colorSpace = THREE.SRGBColorSpace;
-  const moonRadiusAU = 1737.4 / AU_KM;
   const moonMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(moonRadiusAU, 40, 28),
+    new THREE.SphereGeometry(fallbackRadiusAU, 40, 28),
     new THREE.MeshStandardMaterial({ map: moonTexture, roughness: 1 })
   );
-  moonMesh.position.copy(moonPosition);
-  moonMesh.name = "Moon · mean orbital distance from Earth";
+  moonMesh.position.copy(earth.position);
+  moonMesh.visible = false;
+  moonMesh.name = "Moon · awaiting fixed JPL Horizons snapshot";
   scene.add(moonMesh);
-  bodies.set("moon", {
-    id: "moon", name: "Moon", radiusKm: 1737.4, orbitKm: 384400, radiusAU: moonRadiusAU,
-    position: moonPosition, mesh: moonMesh, kind: "Natural satellite", source: "https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html"
-  });
-  destinations.set("moon", bodies.get("moon"));
-  addOrbitLine(scene, moonDistanceAU, 0x9ca9aa, 0.28, earth.position);
+  const moonBody = {
+    id: "moon",
+    legacyId: "moon",
+    name: "Moon",
+    kind: "Natural satellite",
+    position: earth.position.clone(),
+    radiusAU: fallbackRadiusAU,
+    navigationRadiusAU: fallbackRadiusAU,
+    orbitKm: null,
+    distanceReferenceName: "Earth",
+    positionQuality: "snapshot-pending",
+    source: null,
+    sourceFrameMetadata: {
+      source: null,
+      dataEpoch: null,
+      referenceBodyId: null,
+      referenceFrame: null,
+      orbitEpochTdbJD: null,
+      snapshotEpochTdbJD: null,
+      approximation: "Snapshot loading; no destination position is available yet."
+    },
+    mesh: moonMesh
+  };
+  bodies.set("moon", moonBody);
+  destinations.set("moon", moonBody);
+  loadMoonCatalogRecord(context, moonBody, context.moonRecord);
+}
+
+function loadMoonCatalogRecord(context, moonBody, record) {
+  try {
+    if (!record) {
+      console.warn("Moon catalog record unavailable; the Moon surface remains hidden.");
+      return;
+    }
+    const moon = createDestinationAdapter({
+      bodies: context.bodies,
+      destinations: context.destinations,
+      epochTdbJD: 2461354.5,
+      Vector3: THREE.Vector3
+    }).fromRecord(record);
+    if (!moon?.position?.isVector3) {
+      console.warn("Moon catalog snapshot unavailable; the Moon surface remains hidden.");
+      return;
+    }
+
+    const moonRadiusAU = moon.radiusAU ?? moonBody.radiusAU;
+    if (moonRadiusAU !== moonBody.radiusAU) {
+      moonBody.mesh.geometry.dispose();
+      moonBody.mesh.geometry = new THREE.SphereGeometry(moonRadiusAU, 40, 28);
+    }
+    moonBody.mesh.position.copy(moon.position);
+    moonBody.mesh.visible = true;
+    moonBody.mesh.name = "Moon · fixed JPL Horizons snapshot · ICRF / TDB";
+    Object.assign(moonBody, moon, {
+      id: "moon",
+      legacyId: "moon",
+      catalogId: record.id,
+      radiusAU: moonRadiusAU,
+      position: moon.position,
+      mesh: moonBody.mesh
+    });
+  } catch (error) {
+    console.error("Unable to load the Moon's fixed catalog snapshot; the Moon surface remains hidden.", error);
+  }
 }
 
 function addEarthAtmosphere(scene, bodies, radiusAU) {
@@ -81,20 +139,6 @@ function addEarthAtmosphere(scene, bodies, radiusAU) {
   atmosphere.position.copy(bodies.get("earth").position);
   atmosphere.name = "Illustrative atmospheric rim";
   scene.add(atmosphere);
-}
-
-function addOrbitLine(scene, radiusAU, color, opacity, center = new THREE.Vector3()) {
-  const points = [];
-  for (let index = 0; index <= 256; index += 1) {
-    const angle = (index / 256) * Math.PI * 2;
-    points.push(new THREE.Vector3(center.x + Math.cos(angle) * radiusAU, center.y, center.z + Math.sin(angle) * radiusAU));
-  }
-  const line = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints(points),
-    new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false })
-  );
-  line.name = "Schematic circular mean-distance guide; not an ephemeris";
-  scene.add(line);
 }
 
 function addSaturnRings(scene, onTextureError, position, radiusAU) {

@@ -8,23 +8,39 @@ export function createBodyFactsPanel() {
   const historyClaim = document.querySelector("#history-claim");
   const universe = document.querySelector(".universe");
   let hideTimer = 0;
-  let typingTimers = [];
+  let sequenceTimer = 0;
+  let sequenceId = 0;
   let bodyId = null;
 
   function show(body) {
     window.clearTimeout(hideTimer);
+    cancelSequence();
+    bodyId = body.id;
     render(body);
     panel.hidden = false;
     panel.setAttribute("aria-hidden", "false");
+    panel.classList.remove("is-visible");
     universe.classList.add("has-body-facts");
-    requestAnimationFrame(() => panel.classList.add("is-visible"));
-    bodyId = body.id;
+    const activeSequence = sequenceId;
+    requestAnimationFrame(() => {
+      if (sequenceId !== activeSequence || bodyId !== body.id) return;
+      panel.classList.add("is-visible");
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        revealAll();
+        return;
+      }
+      sequenceTimer = window.setTimeout(() => {
+        if (sequenceId !== activeSequence) return;
+        factsList.classList.add("is-revealed");
+        typeClaim(renderedClaims[0], () => typeClaim(renderedClaims[1], null, activeSequence), activeSequence);
+      }, 1200);
+    });
   }
 
   function hide() {
     if (panel.hidden && !bodyId) return;
     window.clearTimeout(hideTimer);
-    clearTyping();
+    cancelSequence();
     panel.classList.remove("is-visible");
     panel.setAttribute("aria-hidden", "true");
     universe.classList.remove("has-body-facts");
@@ -34,21 +50,29 @@ export function createBodyFactsPanel() {
     }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 20 : 460);
   }
 
+  let renderedClaims = [];
+
   function render(body) {
-    clearTyping();
     title.textContent = body.name;
+    factsList.classList.remove("is-revealed");
     factsList.replaceChildren();
     const rows = body.isRegion
       ? [
-          ["SCHEMATIC RADIAL EXTENT", `${body.innerAU.toFixed(2)}–${body.outerAU.toFixed(2)} AU from Sun`],
-          ["SCHEMATIC THICKNESS", `±${(body.thicknessAU / 2).toFixed(2)} AU`],
+          ["Schematic radial extent", `${body.innerAU.toFixed(2)}–${body.outerAU.toFixed(2)} AU from Sun`],
+          ["Schematic thickness", `±${(body.thicknessAU / 2).toFixed(2)} AU`],
           ["REPRESENTATION", "Illustrative particle distribution"]
         ]
+      : body.catalogRecord
+        ? renderCatalogRows(body)
       : [
-          ["MEAN RADIUS", `${body.radiusKm.toLocaleString("en-US")} km`],
-          [body.id === "sun" ? "SYSTEM POSITION" : body.id === "moon" ? "MEAN DISTANCE FROM EARTH" : "MEAN DISTANCE FROM SUN",
-            body.id === "sun" ? "Center" : body.id === "moon" ? "384,400 km" : `${(body.orbitKm / 1000000).toLocaleString("en-US", { maximumFractionDigits: 1 })} million km`],
-          ["CLASSIFICATION", body.kind]
+          ["Classification", body.kind],
+          ["Mean radius", `${body.radiusKm.toLocaleString("en-US")} km`],
+          [body.id === "sun" ? "System position" : body.parentId
+            ? `Mean orbital distance from ${body.distanceReferenceName ?? "parent"}`
+            : "Mean distance from Sun",
+          body.id === "sun" ? "Center" : Number.isFinite(body.orbitKm)
+            ? `${(body.orbitKm / 1000000).toLocaleString("en-US", { maximumFractionDigits: 1 })} million km`
+            : "ORBITAL DISTANCE UNAVAILABLE"]
         ];
     for (const [label, value] of rows) {
       const row = document.createElement("div");
@@ -61,15 +85,53 @@ export function createBodyFactsPanel() {
     }
 
     const curatedFacts = DESTINATION_FACTS[body.id];
-    renderClaim(scienceClaim, chooseClaim(curatedFacts?.science), "science", body.name);
-    renderClaim(historyClaim, chooseClaim(curatedFacts?.history), "history", body.name);
+    if (!curatedFacts && body.catalogRecord) {
+      const record = body.catalogRecord;
+      const source = getValidSource(record.source);
+      const metadata = record.classification ?? record.kind;
+      renderedClaims = [
+        renderClaim(
+          scienceClaim,
+          source ? { text: metadata ? `Catalog metadata: ${metadata}.` : "Catalog record for this object.", source } : null,
+          "catalog metadata",
+          body.name,
+          "Catalog metadata unavailable."
+        ),
+        renderClaim(historyClaim, null, "history", body.name, "Curated history unavailable.")
+      ];
+    } else {
+      renderedClaims = [
+        renderClaim(scienceClaim, chooseClaim(curatedFacts?.science), "science", body.name),
+        renderClaim(historyClaim, chooseClaim(curatedFacts?.history), "history", body.name)
+      ];
+    }
   }
 
-  function renderClaim(container, claim, category, bodyName) {
+  function renderCatalogRows(body) {
+    const record = body.catalogRecord;
+    const classification = body.kind ?? record.kind ?? record.classification ?? "Unknown";
+    const radius = body.radiusIsFallback
+      ? "SIZE UNAVAILABLE · DISPLAY SCALE FALLBACK"
+      : Number.isFinite(body.radiusKm)
+        ? `${body.radiusKm.toLocaleString("en-US")} km`
+        : "SIZE UNAVAILABLE";
+    const parentId = body.parentId ?? record.parentId;
+    const distanceReference = body.distanceReferenceName ?? parentId;
+    const distanceLabel = distanceReference ? `Distance from ${distanceReference}` : "Distance from parent";
+    return [
+      ["Classification", classification],
+      ["Mean radius", radius],
+      [distanceLabel, formatDistanceKm(body.orbitKm)]
+    ];
+  }
+
+  function renderClaim(container, claim, category, bodyName, unavailableText = "Curated claim unavailable.") {
     container.replaceChildren();
+    container.hidden = true;
     if (!claim || typeof claim.text !== "string" || typeof claim.source !== "string") {
-      container.textContent = "Curated claim unavailable.";
-      return;
+      const textNode = document.createTextNode(unavailableText);
+      container.append(textNode);
+      return { container, textNode, text: unavailableText };
     }
 
     const textNode = document.createTextNode("");
@@ -81,27 +143,49 @@ export function createBodyFactsPanel() {
     sourceLink.textContent = "SOURCE ↗";
     sourceLink.setAttribute("aria-label", `Source for ${category} claim about ${bodyName}`);
     container.append(textNode, document.createTextNode(" "), sourceLink);
-
-    const characters = Array.from(claim.text);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      textNode.textContent = claim.text;
-      return;
-    }
-    let index = 0;
-    const timer = window.setInterval(() => {
-      textNode.textContent += characters[index];
-      index += 1;
-      if (index >= characters.length) {
-        window.clearInterval(timer);
-        typingTimers = typingTimers.filter((activeTimer) => activeTimer !== timer);
-      }
-    }, 18);
-    typingTimers.push(timer);
+    return { container, textNode, text: claim.text };
   }
 
-  function clearTyping() {
-    for (const timer of typingTimers) window.clearInterval(timer);
-    typingTimers = [];
+  function getValidSource(source) {
+    if (typeof source !== "string") return null;
+    try {
+      const url = new URL(source);
+      return ["http:", "https:"].includes(url.protocol) ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function typeClaim(claim, next, activeSequence) {
+    if (!claim || sequenceId !== activeSequence) return;
+    claim.container.hidden = false;
+    const characters = Array.from(claim.text);
+    let index = 0;
+    const typeNext = () => {
+      if (sequenceId !== activeSequence) return;
+      if (index >= characters.length) {
+        sequenceTimer = next ? window.setTimeout(next, 180) : 0;
+        return;
+      }
+      claim.textNode.textContent += characters[index];
+      index += 1;
+      sequenceTimer = window.setTimeout(typeNext, 18);
+    };
+    typeNext();
+  }
+
+  function revealAll() {
+    factsList.classList.add("is-revealed");
+    for (const claim of renderedClaims) {
+      claim.container.hidden = false;
+      claim.textNode.textContent = claim.text;
+    }
+  }
+
+  function cancelSequence() {
+    window.clearTimeout(sequenceTimer);
+    sequenceTimer = 0;
+    sequenceId += 1;
   }
 
   return {
@@ -111,6 +195,17 @@ export function createBodyFactsPanel() {
       return bodyId;
     }
   };
+}
+
+function formatDistanceKm(distanceKm) {
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) return "Distance unavailable";
+  if (distanceKm >= 1_000_000_000) {
+    return `${(distanceKm / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 1 })} billion km`;
+  }
+  if (distanceKm >= 1_000_000) {
+    return `${(distanceKm / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 1 })} million km`;
+  }
+  return `${Math.round(distanceKm).toLocaleString("en-US")} km`;
 }
 
 function chooseClaim(claims) {

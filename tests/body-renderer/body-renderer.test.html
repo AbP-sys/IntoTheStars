@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Body renderer LOD tests</title>
+    <script type="importmap">
+      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js", "/data/solar-system.js": "/static/data/solar-system.js" } }
+    </script>
+  </head>
+  <body>
+    <pre id="results">Running body renderer tests...</pre>
+    <script type="module">
+      import * as THREE from "three";
+      import { createBodyRenderer } from "/static/scene/body-renderer.js";
+      import { buildSpatialIndex } from "/static/scene/spatial-index.js";
+      import { createCameraMotion } from "/static/scene/environment.js";
+      import { CAMERA_TRAIL_AU } from "/static/data/solar-system.js";
+      import { getMoonTexture as getAssetMoonTexture } from "/static/data/moon-textures.js";
+
+      const results = document.querySelector("#results");
+      const viewportHeight = 1000;
+      const passed = [];
+
+      function assert(condition, message) {
+        if (!condition) throw new Error(message);
+      }
+
+      function near(actual, expected, tolerance, message) {
+        assert(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} != ${expected}`);
+      }
+
+      function makeCamera() {
+        const camera = new THREE.PerspectiveCamera(60, 1, 1e-10, 1);
+        camera.lookAt(0, 0, -1);
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        return camera;
+      }
+
+      function updateBody(renderer, camera, radiusAU, distance, timeMs) {
+        const record = { id: "body", position: [0, 0, -distance], radiusAU, renderTier: "detailed" };
+        const counts = renderer.update({
+          index: buildSpatialIndex([record]),
+          observerPosition: [0, 0, 0],
+          camera,
+          viewportHeight,
+          timeMs
+        });
+        return {
+          pointOpacity: counts.pointCount > 0
+            ? renderer.points.geometry.getAttribute("pointOpacity").array[0]
+            : 0,
+          detailOpacity: renderer.detailed.count > 0
+            ? renderer.detailed.geometry.getAttribute("instanceOpacity").array[0]
+            : 0
+        };
+      }
+
+      function runSubpixelBodyTest() {
+        const scene = new THREE.Scene();
+        const renderer = createBodyRenderer({ scene });
+        const camera = makeCamera();
+        const radiusAU = 5e-9;
+        const thresholdDistance = radiusAU * camera.projectionMatrix.elements[5] * viewportHeight / 3;
+        try {
+          let state = updateBody(renderer, camera, radiusAU, 0.05, 0);
+          assert(state.pointOpacity === 1 && state.detailOpacity === 0, "subpixel sphere should remain a full point");
+          state = updateBody(renderer, camera, radiusAU, thresholdDistance * 1.01, 100);
+          assert(state.pointOpacity === 1 && state.detailOpacity === 0, "point should persist below 1.5 px radius");
+          state = updateBody(renderer, camera, radiusAU, thresholdDistance * 0.99, 200);
+          assert(state.pointOpacity === 1 && state.detailOpacity === 0, "crossfade should start without a visibility gap");
+          state = updateBody(renderer, camera, radiusAU, thresholdDistance * 1.15, 250);
+          near(state.detailOpacity, 50 / 350, 1e-6, "pixel hysteresis should continue the active fade");
+          state = updateBody(renderer, camera, radiusAU, thresholdDistance * 0.99, 375);
+          near(state.detailOpacity, 0.5, 1e-6, "detail opacity at fade midpoint");
+          near(state.pointOpacity, 0.5, 1e-6, "point opacity at fade midpoint");
+          state = updateBody(renderer, camera, radiusAU, thresholdDistance * 0.99, 550);
+          near(state.detailOpacity, 1, 1e-6, "detail fade should complete after 350 ms");
+          near(state.pointOpacity, 0, 1e-6, "point fade should complete after 350 ms");
+          const matrix = new THREE.Matrix4();
+          const scale = new THREE.Vector3();
+          renderer.detailed.getMatrixAt(0, matrix);
+          matrix.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
+          near(scale.x, radiusAU, 1e-15, "small-body sphere must retain physical radius");
+        } finally {
+          renderer.dispose();
+        }
+        passed.push("subpixel body visibility and physical radius");
+      }
+
+      function runLargeBodyHysteresisTest() {
+        const scene = new THREE.Scene();
+        const renderer = createBodyRenderer({ scene });
+        const camera = makeCamera();
+        const radiusAU = 0.001;
+        try {
+          let state = updateBody(renderer, camera, radiusAU, 0.05, 0);
+          assert(state.detailOpacity === 0 && state.pointOpacity === 1, "large body should start with point visible");
+          state = updateBody(renderer, camera, radiusAU, 0.05, 175);
+          near(state.detailOpacity, 0.5, 1e-6, "large-body detail fade midpoint");
+          near(state.pointOpacity, 0.5, 1e-6, "large-body point fade midpoint");
+          state = updateBody(renderer, camera, radiusAU, 0.09, 250);
+          near(state.detailOpacity, 250 / 350, 1e-6, "transition should continue inside distance hysteresis");
+          state = updateBody(renderer, camera, radiusAU, 0.09, 350);
+          near(state.detailOpacity, 1, 1e-6, "transition must finish without restarting in hysteresis band");
+          near(state.pointOpacity, 0, 1e-6, "point fade must finish in hysteresis band");
+        } finally {
+          renderer.dispose();
+        }
+        passed.push("large-body crossfade and hysteresis stability");
+      }
+
+      function runLegacyBodyExclusionTest() {
+        const scene = new THREE.Scene();
+        const renderer = createBodyRenderer({ scene });
+        const legacyBody = {
+          id: "naif:399",
+          legacyId: "earth",
+          position: [0, 0, -0.05],
+          radiusAU: 0.001,
+          renderTier: "major"
+        };
+        try {
+          const counts = renderer.update({
+            index: buildSpatialIndex([legacyBody]),
+            observerPosition: [0, 0, 0],
+            camera: makeCamera(),
+            viewportHeight,
+            selected: legacyBody,
+            approaching: legacyBody,
+            timeMs: 0
+          });
+          assert(counts.candidateCount === 0, "legacy body should not consume a catalog candidate slot");
+          assert(counts.pointCount === 0, "legacy body should not create a point overlay");
+          assert(counts.detailedCount === 0, "legacy body should not create a duplicate detail sphere");
+          assert(renderer.detailed.material.fragmentShader.includes("#include <colorspace_fragment>"), "detail instance colors should be converted to the renderer output color space");
+          assert(renderer.points.material.fragmentShader.includes("#include <colorspace_fragment>"), "point colors should be converted to the renderer output color space");
+        } finally {
+          renderer.dispose();
+        }
+        passed.push("legacy mesh exclusion and shader output colors");
+      }
+
+      function runKnownMoonTrueSizeTest() {
+        const scene = new THREE.Scene();
+        const renderer = createBodyRenderer({ scene });
+        const camera = makeCamera();
+        const moon = {
+          id: "jpl-sat:501",
+          name: "Io",
+          position: [0, 0, -0.00005],
+          radiusAU: 1821.6 / 149597870.7,
+          radiusKm: 1821.6
+        };
+        const unknownMoon = {
+          id: "jpl-sat:699:999",
+          name: "Unmeasured satellite",
+          position: [0, 0, -0.00005],
+          radiusAU: null,
+          radiusKm: null
+        };
+        try {
+          const index = buildSpatialIndex([moon, unknownMoon]);
+          renderer.update({
+            index,
+            observerPosition: [0, 0, 0],
+            camera,
+            viewportHeight,
+            approaching: moon,
+            timeMs: 0
+          });
+          renderer.update({
+            index,
+            observerPosition: [0, 0, 0],
+            camera,
+            viewportHeight,
+            approaching: moon,
+            timeMs: 350
+          });
+          assert(renderer.detailed.count === 0, "known-size approached moon should use one illustrative close-up mesh, not a duplicate instance");
+          assert(renderer.points.geometry.drawRange.count === 1, "unknown-size satellite should remain an unscaled marker");
+          const mesh = scene.children.find((child) => child.isMesh && child !== renderer.detailed);
+          assert(mesh && mesh.material.isMeshStandardMaterial && !mesh.material.map, "unmapped moon must be a lit sphere without a map");
+          near(mesh.scale.x, moon.radiusAU, moon.radiusAU * 1e-6, "moon sphere must use catalog physical radius");
+          assert(renderer.getCloseUpState().illustrativeSurface === true, "unmapped close-up must be flagged illustrative");
+        } finally {
+          renderer.dispose();
+        }
+        passed.push("known moon true-size sphere and unknown-size marker");
+      }
+
+      async function runTexturedMoonTests() {
+        assert(getAssetMoonTexture("jpl-sat:501")?.path.startsWith("/assets/"), "Io must resolve to its asset");
+        assert(getAssetMoonTexture("jpl-sat:401")?.path.startsWith("/assets/"), "Phobos must resolve to its asset");
+        assert(getAssetMoonTexture("jpl-sat:606")?.status === "illustrative", "Titan must explicitly use an illustrative fallback");
+        assert(getAssetMoonTexture("jpl-sat:604")?.status === "mapped", "Dione must resolve to its mapped texture metadata");
+        assert(getAssetMoonTexture("jpl-sat:999") === null, "unsupported moon must not acquire another body's map");
+        const scene = new THREE.Scene();
+        const camera = makeCamera();
+        const requests = [];
+        const lookups = [];
+        const textureLoader = {
+          loadAsync(path) {
+            return new Promise((resolve, reject) => requests.push({ path, resolve, reject }));
+          }
+        };
+        const getMoonTexture = (id) => {
+          lookups.push(id);
+          return id === "jpl-sat:501" || id === "jpl-sat:502" ? { path: `/assets/${id}.jpg` } : null;
+        };
+        const renderer = createBodyRenderer({ scene, textureLoader, getMoonTexture, textureAnisotropy: 4 });
+        const moon = { id: "io-alias", catalogId: "jpl-sat:501", position: [0, 0, -0.00005], radiusAU: 1821.6 / 149597870.7 };
+        const otherMoon = { id: "jpl-sat:502", position: [0, 0, -0.00005], radiusAU: 1560.8 / 149597870.7 };
+        const unknownMoon = { id: "jpl-sat:501", position: moon.position, radiusAU: null, radiusIsFallback: true };
+        const legacyMoon = { ...moon, id: "moon", legacyId: "moon", catalogId: "jpl-sat:301" };
+        const unsupported = { ...moon, id: "unsupported", catalogId: "unsupported" };
+        const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+        const update = (record, timeMs, selected = null) => renderer.update({
+          index: buildSpatialIndex([record].filter(Boolean)), observerPosition: [0, 0, 0], camera,
+          viewportHeight, approaching: record, selected, timeMs
+        });
+        const texture = () => {
+          const value = new THREE.Texture();
+          value.userData.disposals = 0;
+          value.addEventListener("dispose", () => { value.userData.disposals += 1; });
+          return value;
+        };
+        try {
+          update(unknownMoon, 0);
+          update(legacyMoon, 0);
+          update(unsupported, 0);
+          await flush();
+          assert(requests.length === 0, "unknown-size, legacy, and unsupported targets must not load maps");
+          update(moon, 0);
+          await flush();
+          assert(requests.length === 1 && requests[0].path === "/assets/jpl-sat:501.jpg", "alias must resolve through catalog ID");
+          assert(lookups.includes("jpl-sat:501"), "texture selection must use catalog ID");
+          update(moon, 175);
+          assert(renderer.detailed.count === 1, "loading should retain the instanced fallback");
+          const firstTexture = texture();
+          requests[0].resolve(firstTexture);
+          await flush();
+          let counts = update(moon, 175);
+          let mesh = scene.children.find((child) => child.isMesh && child !== renderer.detailed);
+          assert(mesh && mesh.material.isMeshStandardMaterial && mesh.material.map === firstTexture, "loaded map must use a lit standard material");
+          assert(firstTexture.colorSpace === THREE.SRGBColorSpace && firstTexture.anisotropy === 4, "map must use scene color and texture settings");
+          assert(counts.detailedCount === 0, "textured moon must replace its instanced sphere");
+          near(mesh.scale.x, moon.radiusAU, 1e-15, "textured mesh must retain physical radius");
+          near(mesh.material.opacity, 0.5, 1e-6, "textured mesh must follow point-detail crossfade");
+          near(renderer.points.geometry.getAttribute("pointOpacity").array[0], 0.5, 1e-6, "point must crossfade with textured mesh");
+          update(moon, 350);
+          assert(mesh.material.opacity === 1 && mesh.material.depthWrite, "completed texture fade must become opaque");
+          let materialDisposed = 0;
+          mesh.material.addEventListener("dispose", () => { materialDisposed += 1; });
+          update(otherMoon, 400);
+          await flush();
+          assert(firstTexture.userData.disposals === 1 && materialDisposed === 1, "switching targets must dispose the old map and material");
+          assert(requests.length === 2, "switching targets must request the new map");
+          update(moon, 410);
+          await flush();
+          const lateTexture = texture();
+          requests[1].resolve(lateTexture);
+          await flush();
+          assert(lateTexture.userData.disposals === 1, "late response from an old target must be disposed");
+          requests[2].reject(new Error("unavailable"));
+          await flush();
+          counts = update(moon, 760);
+          await flush();
+          assert(counts.detailedCount === 1 && requests.length === 3, "failed load must retain sphere and not retry every frame");
+          update({ ...moon, position: [0, 0, -0.2] }, 800);
+          update(moon, 810);
+          await flush();
+          assert(requests.length === 4, "returning after leaving detail range may retry a failed map");
+          const finalTexture = texture();
+          requests[3].resolve(finalTexture);
+          await flush();
+          update(moon, 1160);
+          mesh = scene.children.find((child) => child.isMesh && child !== renderer.detailed);
+          let geometryDisposed = 0;
+          mesh.geometry.addEventListener("dispose", () => { geometryDisposed += 1; });
+          renderer.dispose();
+          assert(finalTexture.userData.disposals === 1 && geometryDisposed === 1, "renderer disposal must release map and geometry");
+          assert(!scene.children.includes(mesh), "renderer disposal must remove textured mesh");
+        } finally {
+          renderer.dispose();
+        }
+        const pendingScene = new THREE.Scene();
+        const pendingRenderer = createBodyRenderer({ scene: pendingScene, textureLoader, getMoonTexture });
+        pendingRenderer.update({ index: buildSpatialIndex([moon]), observerPosition: [0, 0, 0], approaching: moon });
+        await flush();
+        pendingRenderer.dispose();
+        const disposedTexture = texture();
+        requests[4].resolve(disposedTexture);
+        await flush();
+        assert(disposedTexture.userData.disposals === 1, "texture arriving after disposal must be released");
+        assert(pendingScene.children.length === 0, "late response must not recreate disposed scene resources");
+        passed.push("textured moon lookup, true size, fade, fallback, races, and cleanup");
+      }
+
+      async function runCloseUpVariantTests() {
+        const scene = new THREE.Scene();
+        const camera = makeCamera();
+        const requests = [];
+        const textureLoader = { loadAsync: (path) => new Promise((resolve, reject) => requests.push({ path, resolve, reject })) };
+        const getMoonTexture = (id) => id === "titan"
+          ? { path: "/assets/titan.jpg", label: "Cassini ISS mosaic", tiltDeg: 26.7, haze: { color: 0xd9a05b, opacity: 0.3 } }
+          : null;
+        const renderer = createBodyRenderer({ scene, textureLoader, getMoonTexture });
+        const km = (value) => value / 149597870.7;
+        const body = (id, radiusKm) => ({ id, position: [0, 0, -0.00005], radiusAU: km(radiusKm), radiusKm });
+        const update = (record, timeMs) => renderer.update({
+          index: buildSpatialIndex([record]), observerPosition: [0, 0, 0], camera, viewportHeight, approaching: record, timeMs
+        });
+        const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+        const meshes = () => scene.children.filter((child) => child.isMesh && child !== renderer.detailed);
+        try {
+          let result = update(body("small", 199), 0);
+          assert(meshes().length === 0 && result.closeUp === null, "bodies under 200 km get no close-up mesh");
+          result = update(body("big", 300), 0);
+          let mesh = meshes()[0];
+          assert(mesh && mesh.geometry.parameters.widthSegments === 96 && mesh.geometry.parameters.heightSegments === 64, "close-up sphere must be high detail");
+          assert(result.closeUp.kind === "illustrative" && result.closeUp.illustrativeSurface && !result.closeUp.label, "unmapped body flagged illustrative");
+          assert(requests.length === 0, "illustrative body must not load a texture");
+          update(body("big", 300), 350);
+          assert(renderer.detailed.count === 0 && mesh.material.opacity === 1, "no instanced duplicate while close-up is active");
+          near(mesh.scale.x, km(300), 1e-15, "illustrative sphere keeps true radius");
+          update(body("titan", 2574.7), 400);
+          assert(meshes().length === 0, "switching target disposes previous mesh");
+          result = update(body("titan", 2574.7), 400);
+          assert(!result.closeUp.illustrativeSurface && !result.closeUp.textureLoaded && result.closeUp.hasHaze && result.closeUp.label === "Cassini ISS mosaic", "textured state exposes label before load");
+          const texture = new THREE.Texture();
+          await flush();
+          requests[0].resolve(texture);
+          await flush();
+          update(body("titan", 2574.7), 800);
+          update(body("titan", 2574.7), 1200);
+          mesh = meshes()[0];
+          assert(texture.generateMipmaps && texture.minFilter === THREE.LinearMipmapLinearFilter, "map must use mipmaps");
+          assert(mesh.children.length === 1, "haze shell expected for Titan");
+          const haze = mesh.children[0];
+          near(haze.material.opacity, 0.3, 1e-9, "haze opacity follows record");
+          assert(haze.scale.x > 1 && !haze.material.depthWrite, "haze must be a non-writing shell above the surface");
+          near(mesh.rotation.z, THREE.MathUtils.degToRad(26.7), 1e-9, "tilt applied");
+          let hazeDisposed = 0;
+          haze.material.addEventListener("dispose", () => { hazeDisposed += 1; });
+          update(body("big", 300), 1300);
+          assert(hazeDisposed === 1, "haze material must be disposed with its body");
+        } finally {
+          renderer.dispose();
+        }
+        passed.push("high-detail close-ups, illustrative spheres, haze, and state");
+      }
+
+      function runCameraEffectTimeoutTest() {
+        const ship = new THREE.Group();
+        const camera = new THREE.PerspectiveCamera(60, 1, 1e-10, 120);
+        const motion = createCameraMotion(camera, ship, false);
+        ship.rotation.y = Math.PI / 2;
+        motion.update({ acceleration: 1 }, 0);
+        motion.update({ acceleration: 0 }, 250);
+
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
+        const target = ship.position.clone()
+          .add(new THREE.Vector3(0, CAMERA_TRAIL_AU * 0.22, CAMERA_TRAIL_AU).applyQuaternion(ship.quaternion));
+        assert(camera.position.distanceTo(target) > 1e-10, "camera should briefly lag during the motion cue");
+
+        motion.update({}, 1000);
+        assert(camera.position.distanceTo(target) < 1e-14, "camera should return to exact follow position after one second");
+        near(camera.fov, 60, 1e-12, "camera FOV should return to baseline after one second");
+
+        ship.position.x += 0.001;
+        motion.update({}, 1100);
+        const updatedTarget = target.clone().add(new THREE.Vector3(0.001, 0, 0));
+        assert(camera.position.distanceTo(updatedTarget) < 1e-14, "camera should remain locked to the moving ship after the effect");
+        assert(forward.length() > 0.99, "ship heading remains valid through the camera effect");
+        motion.reset();
+        passed.push("one-second camera feedback and exact follow recovery");
+      }
+
+      function runSmoothMovingCameraTest() {
+        const ship = new THREE.Group();
+        const camera = new THREE.PerspectiveCamera(60, 1, 1e-10, 120);
+        const motion = createCameraMotion(camera, ship, false);
+        motion.update({ acceleration: 1 }, 0);
+        let previousPosition;
+        let previousFov;
+        let maximumLag = 0;
+
+        for (let time = 16; time <= 992; time += 16) {
+          ship.position.x += 0.001;
+          ship.rotation.y += 0.003;
+          motion.update({ acceleration: 1 }, time);
+          const targetOffset = new THREE.Vector3(0, CAMERA_TRAIL_AU * 0.22, CAMERA_TRAIL_AU)
+            .applyQuaternion(ship.quaternion);
+          maximumLag = Math.max(maximumLag, camera.position.clone().sub(ship.position).distanceTo(targetOffset));
+          previousPosition = camera.position.clone().sub(ship.position);
+          previousFov = camera.fov;
+        }
+
+        ship.position.x += 0.001;
+        motion.update({ acceleration: 1 }, 1008);
+        const endOffset = camera.position.clone().sub(ship.position);
+        assert(maximumLag < CAMERA_TRAIL_AU * 0.1, "travel must not accumulate camera lag");
+        assert(previousPosition.distanceTo(endOffset) < CAMERA_TRAIL_AU * 0.01, "camera must not jump at the effect deadline");
+        assert(Math.abs(previousFov - camera.fov) < 0.01, "FOV must not jump at the effect deadline");
+        near(camera.fov, 60, 1e-12, "FOV must settle at baseline");
+
+        motion.update({}, 1024);
+        motion.update({ braking: 1 }, 1040);
+        motion.update({ braking: 1 }, 1290);
+        assert(camera.fov < 60, "braking should produce a smooth narrowing cue");
+        motion.setReducedMotion(true);
+        motion.update({ acceleration: 1 }, 1306);
+        near(camera.fov, 60, 1e-12, "reduced motion must disable FOV cues");
+        const target = ship.position.clone().add(new THREE.Vector3(0, CAMERA_TRAIL_AU * 0.22, CAMERA_TRAIL_AU)
+          .applyQuaternion(ship.quaternion));
+        assert(camera.position.distanceTo(target) < 1e-14, "reduced motion must follow the ship directly");
+        passed.push("smooth camera return during travel, braking, and reduced motion");
+      }
+
+      function runOverlappingCameraCueTest() {
+        const ship = new THREE.Group();
+        const camera = new THREE.PerspectiveCamera(60, 1, 1e-10, 120);
+        const motion = createCameraMotion(camera, ship, false);
+        motion.update({ acceleration: 1 }, 0);
+        for (let time = 16; time <= 400; time += 16) {
+          ship.position.x += 0.001;
+          ship.rotation.y += 0.004;
+          motion.update({ acceleration: time < 384 ? 1 : 0 }, time);
+        }
+        const previousOffset = camera.position.clone().sub(ship.position);
+        const previousFov = camera.fov;
+        ship.position.x += 0.001;
+        motion.update({ braking: 1 }, 416);
+        assert(previousOffset.distanceTo(camera.position.clone().sub(ship.position)) < CAMERA_TRAIL_AU * 0.01,
+          "braking should not restart camera lag abruptly");
+        assert(Math.abs(previousFov - camera.fov) < 0.01, "braking should not reset FOV abruptly");
+        passed.push("continuous acceleration-to-braking camera transition");
+      }
+
+      try {
+        runSubpixelBodyTest();
+        runLargeBodyHysteresisTest();
+        runLegacyBodyExclusionTest();
+        runKnownMoonTrueSizeTest();
+        await runTexturedMoonTests();
+        await runCloseUpVariantTests();
+        runCameraEffectTimeoutTest();
+        runSmoothMovingCameraTest();
+        runOverlappingCameraCueTest();
+        results.textContent = `PASS\n${passed.join("\n")}`;
+        document.title = `PASS: ${passed.join("; ")}`;
+      } catch (error) {
+        results.textContent = `FAIL\n${error.stack || error}`;
+        document.title = `FAIL: ${error.message}`;
+        throw error;
+      }
+    </script>
+  </body>
+</html>

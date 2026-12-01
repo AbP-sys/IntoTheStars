@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Flight navigation tests</title>
+    <script type="importmap">
+      { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+        "/data/solar-system.js": "/static/data/solar-system.js",
+        "/data/solar-system-coordinates.js": "/static/data/solar-system-coordinates.js",
+        "/flight/navigation.js": "/static/flight/navigation.js",
+        "/flight/flight-controller.js": "/static/flight/flight-controller.js"
+      } }
+    </script>
+  </head>
+  <body>
+    <pre id="results" data-status="running">Running flight navigation tests...</pre>
+    <script type="module">
+      import * as THREE from "three";
+      import { AU_KM, CAMERA_TRAIL_AU, MIN_ARRIVAL_RANGE_KM, SHIP_LENGTH_AU } from "/data/solar-system.js";
+      import { cloneDestinationWorldAnchor, createFlightNavigation } from "/flight/navigation.js";
+      import { createFlightController } from "/flight/flight-controller.js";
+      import { eclipticToScene, sceneToEcliptic } from "/data/solar-system-coordinates.js";
+
+      const results = document.querySelector("#results");
+      const passed = [];
+
+      function assert(condition, message) {
+        if (!condition) throw new Error(message);
+      }
+
+      function near(actual, expected, message) {
+        assert(Math.abs(actual - expected) < 1e-12, `${message}: ${actual} != ${expected}`);
+      }
+
+      function body(radiusKm, kind = "natural satellite") {
+        return {
+          id: "target", name: "Target", kind, radiusKm,
+          radiusAU: radiusKm === null ? null : radiusKm / AU_KM,
+          navigationRadiusAU: (radiusKm ?? 1000) / AU_KM,
+          position: new THREE.Vector3()
+        };
+      }
+
+      function setup(target) {
+        const ship = new THREE.Object3D();
+        ship.position.set(150000 / AU_KM, 0, 0);
+        const bodies = new Map([[target.id, target]]);
+        return { ship, bodies, navigation: createFlightNavigation(bodies, ship) };
+      }
+
+      function checkEclipticBeltApproach() {
+        const destination = {
+          id: "asteroidBelt",
+          isRegion: true,
+          innerAU: 2.06,
+          outerAU: 3.27,
+          thicknessAU: 0.8
+        };
+        const shipPosition = new THREE.Vector3(...eclipticToScene(2.4, 0.2, 0.01));
+        const anchor = cloneDestinationWorldAnchor(destination, shipPosition);
+        const [x, y, height] = sceneToEcliptic(anchor.x, anchor.y, anchor.z);
+        near(Math.hypot(x, y), Math.hypot(2.4, 0.2), "belt approach anchor preserves ecliptic radius");
+        near(height, 0.01, "belt approach anchor preserves ecliptic height");
+
+        const outsidePosition = new THREE.Vector3(...eclipticToScene(4, 0, 0.6));
+        const outerAnchor = cloneDestinationWorldAnchor(destination, outsidePosition);
+        const [outerX, outerY, outerHeight] = sceneToEcliptic(outerAnchor.x, outerAnchor.y, outerAnchor.z);
+        near(Math.hypot(outerX, outerY), destination.outerAU, "belt approach clamps to outer radius");
+        near(outerHeight, destination.thicknessAU / 2, "belt approach clamps to region thickness");
+        passed.push("ecliptic belt placement and approach bounds");
+      }
+
+      function checkInitialHeading() {
+        const ship = new THREE.Object3D();
+        ship.rotation.order = "YXZ";
+        ship.rotation.set(0.3, 0.7, 0, "YXZ");
+        const startForward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).normalize();
+        const controller = createFlightController({
+          ship,
+          startPosition: ship.position.clone(),
+          destinations: new Map(),
+          navigation: {}
+        });
+
+        controller.update(1);
+        const firstFrameForward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).normalize();
+        assert(
+          firstFrameForward.distanceTo(startForward) < 1e-12,
+          `first frame preserves the starting heading: ${startForward.toArray()} -> ${firstFrameForward.toArray()} (rotation ${ship.rotation.toArray()})`
+        );
+        ship.rotation.set(0, 0, 0, "YXZ");
+        controller.reset();
+        const resetForward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).normalize();
+        assert(resetForward.distanceTo(startForward) < 1e-12, "journey reset restores the starting heading");
+        passed.push("initial heading survives startup and journey reset");
+      }
+
+      function checkMoon(radiusKm) {
+        const target = body(radiusKm);
+        const { ship, bodies, navigation } = setup(target);
+        const range = navigation.arrivalRangeAU(target);
+        const tolerance = Math.max(1000 / AU_KM, SHIP_LENGTH_AU);
+        const cameraOffset = Math.hypot(CAMERA_TRAIL_AU, CAMERA_TRAIL_AU * 0.22);
+        const collisionRadius = target.navigationRadiusAU + SHIP_LENGTH_AU * 0.6;
+        assert(range >= collisionRadius + cameraOffset + tolerance - 1e-15, "moon range must include camera, collision and waypoint clearance");
+        const waypoint = navigation.buildAutopilotWaypoints(target).at(-1);
+        near(waypoint.distanceTo(target.position), range, "waypoint uses arrival range");
+        const controller = createFlightController({ ship, startPosition: ship.position.clone(), destinations: bodies, navigation });
+        controller.selectDestination(target.id);
+        controller.toggleAutopilot();
+        let frame;
+        for (let time = 1; time < 100001; time += 50) {
+          frame = controller.update(time);
+          if (frame.statusText?.startsWith("ARRIVED")) break;
+        }
+        assert(frame.statusText?.startsWith("ARRIVED"), "autopilot must reach the moon waypoint");
+        const actualRange = ship.position.distanceTo(target.position);
+        assert(actualRange >= collisionRadius, "ship must remain outside collision clearance");
+        assert(actualRange - cameraOffset >= target.radiusAU, "camera must remain outside the moon in any orientation");
+        assert(Math.abs(actualRange - range) <= tolerance + 1e-15, "arrival must respect waypoint tolerance");
+        return range;
+      }
+
+      function checkPhobosApproach(startKm, marsRadiusKm = 3389.5) {
+        const mars = body(marsRadiusKm, "planet");
+        mars.id = "mars";
+        mars.name = "Mars";
+        checkEclipticBeltApproach();
+        const phobos = body(11.08);
+        phobos.id = "phobos";
+        phobos.name = "Phobos";
+        phobos.position.set(9376 / AU_KM, 0, 0);
+        const ship = new THREE.Object3D();
+        ship.position.set(startKm / AU_KM, 0, 0);
+        const bodies = new Map([[mars.id, mars], [phobos.id, phobos]]);
+        const navigation = createFlightNavigation(bodies, ship);
+        const waypoints = navigation.buildAutopilotWaypoints(phobos);
+        const tolerance = Math.max(1000 / AU_KM, SHIP_LENGTH_AU);
+        const endpoint = waypoints.at(-1);
+        const range = navigation.arrivalRangeAU(phobos);
+        if (marsRadiusKm === 3389.5) {
+          near(endpoint.distanceTo(phobos.position), range, "Phobos endpoint retains standoff");
+          if (startKm > 0) {
+            assert(waypoints.length === 1, "unobstructed approach remains direct");
+            near(endpoint.x, phobos.position.x + range, "unobstructed endpoint stays on the ship-facing side");
+          } else {
+            assert(waypoints.length > 1, "intervening Mars requires a detour");
+          }
+        } else {
+          assert(endpoint.distanceTo(phobos.position) >= range, "fallback must not reduce the arrival standoff");
+        }
+        let previous = ship.position.clone();
+        for (const waypoint of waypoints) {
+          const segment = waypoint.clone().sub(previous);
+          for (const obstacle of bodies.values()) {
+            const fraction = THREE.MathUtils.clamp(obstacle.position.clone().sub(previous).dot(segment) / segment.lengthSq(), 0, 1);
+            const closest = previous.clone().addScaledVector(segment, fraction);
+            const collisionRadius = obstacle.navigationRadiusAU + SHIP_LENGTH_AU * 0.6;
+            assert(closest.distanceTo(obstacle.position) >= collisionRadius + tolerance - 1e-15, `route must clear ${obstacle.name} with waypoint tolerance`);
+          }
+          previous = waypoint;
+        }
+        const controller = createFlightController({ ship, startPosition: ship.position.clone(), destinations: bodies, navigation });
+        controller.selectDestination(phobos.id);
+        controller.setTimeWarp(100);
+        controller.toggleAutopilot();
+        let frame;
+        for (let time = 1; time < 100001; time += 50) {
+          frame = controller.update(time);
+          for (const obstacle of bodies.values()) {
+            assert(ship.position.distanceTo(obstacle.position) >= obstacle.navigationRadiusAU + SHIP_LENGTH_AU * 0.6 - 1e-15, `flight must clear ${obstacle.name}`);
+          }
+          if (frame.statusText?.startsWith("ARRIVED")) break;
+        }
+        assert(frame.statusText?.startsWith("ARRIVED"), "autopilot must reach Phobos");
+        assert(ship.position.distanceTo(endpoint) <= tolerance + 1e-15, "arrival must respect waypoint tolerance");
+      }
+
+      try {
+        checkInitialHeading();
+        checkPhobosApproach(-150000);
+        passed.push("Phobos approach with Mars intervening");
+        checkPhobosApproach(150000);
+        passed.push("unobstructed Phobos approach");
+        checkPhobosApproach(-150000, 50000);
+        passed.push("arrival sphere enclosed by an obstacle");
+        const centered = body(11.08);
+        const centeredSetup = setup(centered);
+        centeredSetup.ship.position.copy(centered.position);
+        const centeredEndpoint = centeredSetup.navigation.buildAutopilotWaypoints(centered).at(-1);
+        near(centeredEndpoint.distanceTo(centered.position), centeredSetup.navigation.arrivalRangeAU(centered), "centered start retains moon standoff");
+        passed.push("arrival endpoint from target center");
+        const oversizedCollision = body(3389.5, "planet");
+        oversizedCollision.navigationRadiusAU = 200000 / AU_KM;
+        const oversizedSetup = setup(oversizedCollision);
+        const oversizedEndpoint = oversizedSetup.navigation.buildAutopilotWaypoints(oversizedCollision).at(-1);
+        assert(oversizedEndpoint.distanceTo(oversizedCollision.position) >= oversizedCollision.navigationRadiusAU + SHIP_LENGTH_AU * 0.6 + Math.max(1000 / AU_KM, SHIP_LENGTH_AU) - 1e-15, "endpoint must clear the target navigation radius and tolerance");
+        passed.push("target collision-radius clearance");
+        const parent = body(3389.5, "planet");
+        parent.id = "parent";
+        const moon = body(11.08);
+        moon.position.x = 9376 / AU_KM;
+        const neighbor = body(2000);
+        neighbor.id = "neighbor";
+        neighbor.position.x = 18800 / AU_KM;
+        const crowdedShip = new THREE.Object3D();
+        crowdedShip.position.x = -150000 / AU_KM;
+        const crowdedBodies = new Map([[parent.id, parent], [moon.id, moon], [neighbor.id, neighbor]]);
+        const crowdedNavigation = createFlightNavigation(crowdedBodies, crowdedShip);
+        const crowdedEndpoint = crowdedNavigation.buildAutopilotWaypoints(moon).at(-1);
+        for (const obstacle of crowdedBodies.values()) {
+          assert(crowdedEndpoint.distanceTo(obstacle.position) >= obstacle.navigationRadiusAU + SHIP_LENGTH_AU * 0.6 + Math.max(1000 / AU_KM, SHIP_LENGTH_AU) - 1e-15, "fallback endpoint must clear every body");
+        }
+        assert(crowdedEndpoint.distanceTo(moon.position) >= crowdedNavigation.arrivalRangeAU(moon), "fallback endpoint must preserve moon standoff");
+        passed.push("fallback endpoint clears multiple bodies");
+        for (const [name, radius] of [["Phobos-sized", 11.08], ["Deimos-sized", 6.2]]) {
+          assert(checkMoon(radius) < MIN_ARRIVAL_RANGE_KM / AU_KM, `${name} moon must approach closer than the fallback`);
+          passed.push(`${name} moon approach and clearance`);
+        }
+        const large = body(10000);
+        near(checkMoon(large.radiusKm), large.radiusKm * 3 / AU_KM, "large moon uses three radii");
+        passed.push("large moon approach and clearance");
+
+        const padded = body(11.08);
+        padded.navigationRadiusAU = 2000 / AU_KM;
+        const paddedNavigation = setup(padded).navigation;
+        assert(paddedNavigation.arrivalRangeAU(padded) >= padded.navigationRadiusAU + SHIP_LENGTH_AU * 0.6 + Math.hypot(CAMERA_TRAIL_AU, CAMERA_TRAIL_AU * 0.22) + Math.max(1000 / AU_KM, SHIP_LENGTH_AU) - 1e-15, "navigation collision radius must be respected");
+        passed.push("navigation-radius clearance");
+
+        const unknown = body(null);
+        near(setup(unknown).navigation.arrivalRangeAU(unknown), MIN_ARRIVAL_RANGE_KM / AU_KM, "unknown moon retains fallback");
+        passed.push("unknown radius fallback");
+
+        for (const radius of [3389.5, 69911]) {
+          const planet = body(radius, "planet");
+          near(setup(planet).navigation.arrivalRangeAU(planet), Math.max(MIN_ARRIVAL_RANGE_KM, radius * 3) / AU_KM, "planet range remains unchanged");
+        }
+        passed.push("planet arrival ranges");
+
+        const region = { id: "region", isRegion: true, approachRangeAU: 0.2 };
+        near(setup(region).navigation.arrivalRangeAU(region), 0.1, "region range remains unchanged");
+        passed.push("region arrival range");
+        near(CAMERA_TRAIL_AU * AU_KM, 3000, "camera trail is 3,000 km");
+        near(Math.hypot(CAMERA_TRAIL_AU, CAMERA_TRAIL_AU * 0.22) * AU_KM, 3000 * Math.hypot(1, 0.22), "camera offset magnitude");
+        assert(CAMERA_TRAIL_AU > SHIP_LENGTH_AU / 2, "camera must trail beyond the ship's half length");
+        passed.push("close third-person camera offset");
+        results.dataset.status = "passed";
+        results.textContent = `Passed ${passed.length} tests:\n${passed.join("\n")}`;
+      } catch (error) {
+        results.dataset.status = "failed";
+        results.textContent = `${error.stack}\nPassed before failure: ${passed.join(", ")}`;
+        throw error;
+      }
+    </script>
+  </body>
+</html>

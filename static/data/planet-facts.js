@@ -190,5 +190,181 @@ export const DESTINATION_FACTS = {
       { text: "NASA's New Horizons made the first close flyby of Pluto in 2015.", source: "https://science.nasa.gov/mission/new-horizons/" },
       { text: "New Horizons flew past the Kuiper Belt object Arrokoth in 2019, returning the first close-up data from such a distant object.", source: "https://science.nasa.gov/mission/new-horizons/" }
     ]
+  },
+  "jpl-sat:502": {
+    science: [
+      { text: "Europa's fractured icy crust overlies strong evidence for a saltwater ocean.", source: "https://science.nasa.gov/jupiter/jupiter-moons/europa/" }
+    ],
+    history: [
+      { text: "Galileo Galilei first observed Europa in 1610.", source: "https://science.nasa.gov/jupiter/jupiter-moons/europa/" }
+    ]
+  },
+  "jpl-sat:503": {
+    science: [
+      { text: "Ganymede is the largest moon in the solar system and has its own magnetic field.", source: "https://science.nasa.gov/jupiter/jupiter-moons/ganymede/" }
+    ],
+    history: [
+      { text: "Galileo Galilei first observed Ganymede in 1610.", source: "https://science.nasa.gov/jupiter/jupiter-moons/ganymede/" }
+    ]
+  },
+  "jpl-sat:504": {
+    science: [
+      { text: "Callisto's ancient surface is densely covered with impact craters.", source: "https://science.nasa.gov/jupiter/jupiter-moons/callisto/" }
+    ],
+    history: [
+      { text: "Galileo Galilei first observed Callisto in 1610.", source: "https://science.nasa.gov/jupiter/jupiter-moons/callisto/" }
+    ]
+  },
+  "jpl-sat:606": {
+    science: [
+      { text: "Titan has a dense, nitrogen-rich atmosphere and surface lakes and seas of liquid methane and ethane.", source: "https://science.nasa.gov/saturn/moons/titan/" }
+    ],
+    history: [
+      { text: "The Huygens probe landed on Titan in 2005, the first landing in the outer solar system.", source: "https://science.nasa.gov/mission/cassini/" }
+    ]
+  },
+  "jpl-sat:602": {
+    science: [
+      { text: "Enceladus ejects water vapor and ice particles from geyser-like jets near its south pole.", source: "https://science.nasa.gov/saturn/moons/enceladus/" }
+    ],
+    history: [
+      { text: "Cassini discovered Enceladus's south-polar water-rich plumes during its 2005 flybys.", source: "https://science.nasa.gov/saturn/moons/enceladus/" }
+    ]
+  },
+  "jpl-sat:605": {
+    science: [
+      { text: "Rhea is Saturn's second-largest moon and has a heavily cratered icy surface.", source: "https://science.nasa.gov/saturn/moons/rhea/" }
+    ],
+    history: [
+      { text: "Giovanni Cassini discovered Rhea in 1672.", source: "https://science.nasa.gov/saturn/moons/rhea/" }
+    ]
+  },
+  "jpl-sat:608": {
+    science: [
+      { text: "Iapetus has a striking contrast between a dark leading hemisphere and a much brighter trailing hemisphere.", source: "https://science.nasa.gov/saturn/moons/iapetus/" }
+    ],
+    history: [
+      { text: "Giovanni Cassini discovered Iapetus in 1671.", source: "https://science.nasa.gov/saturn/moons/iapetus/" }
+    ]
+  },
+  "jpl-sat:604": {
+    science: [
+      { text: "Dione's icy surface includes bright, fractured terrain formed by tectonic features.", source: "https://science.nasa.gov/saturn/moons/dione/" }
+    ],
+    history: [
+      { text: "Giovanni Cassini discovered Dione in 1684.", source: "https://science.nasa.gov/saturn/moons/dione/" }
+    ]
+  },
+  "jpl-sat:603": {
+    science: [
+      { text: "Tethys is an ice-rich moon marked by the vast Ithaca Chasma and the large Odysseus impact crater.", source: "https://science.nasa.gov/saturn/moons/tethys/" }
+    ],
+    history: [
+      { text: "Giovanni Cassini discovered Tethys in 1684.", source: "https://science.nasa.gov/saturn/moons/tethys/" }
+    ]
+  },
+  "jpl-sat:601": {
+    science: [
+      { text: "Mimas is marked by Herschel, an enormous impact crater that spans a substantial fraction of the moon.", source: "https://science.nasa.gov/saturn/moons/mimas/" }
+    ],
+    history: [
+      { text: "William Herschel discovered Mimas in 1789.", source: "https://science.nasa.gov/saturn/moons/mimas/" }
+    ]
+  },
+  "jpl-sat:703": {
+    science: [
+      { text: "Titania is the largest moon of Uranus.", source: "https://science.nasa.gov/uranus/moons/titania/" }
+    ],
+    history: [
+      { text: "William Herschel discovered Titania in 1787.", source: "https://science.nasa.gov/uranus/moons/titania/" }
+    ]
+  },
+  "jpl-sat:704": {
+    science: [
+      { text: "Oberon is Uranus's second-largest moon and has a heavily cratered surface.", source: "https://science.nasa.gov/uranus/moons/oberon/" }
+    ],
+    history: [
+      { text: "William Herschel discovered Oberon in 1787.", source: "https://science.nasa.gov/uranus/moons/oberon/" }
+    ]
+  },
+  "jpl-sat:701": {
+    science: [
+      { text: "Ariel has a comparatively bright surface cut by extensive canyons and fault valleys.", source: "https://science.nasa.gov/uranus/moons/ariel/" }
+    ],
+    history: [
+      { text: "William Lassell discovered Ariel in 1851.", source: "https://science.nasa.gov/uranus/moons/ariel/" }
+    ]
+  },
+  "jpl-sat:702": {
+    science: [
+      { text: "Umbriel is the darkest of Uranus's major moons.", source: "https://science.nasa.gov/uranus/moons/umbriel/" }
+    ],
+    history: [
+      { text: "William Lassell discovered Umbriel in 1851.", source: "https://science.nasa.gov/uranus/moons/umbriel/" }
+    ]
+  },
+  "jpl-sat:705": {
+    science: [
+      { text: "Miranda's surface includes three unusual, lightly cratered regions called coronae.", source: "https://science.nasa.gov/uranus/moons/miranda/" }
+    ],
+    history: [
+      { text: "Gerard Kuiper discovered Miranda in 1948.", source: "https://science.nasa.gov/uranus/moons/miranda/" }
+    ]
+  },
+  "jpl-sat:801": {
+    science: [
+      { text: "Triton orbits Neptune in the direction opposite to the planet's rotation.", source: "https://science.nasa.gov/neptune/moons/triton/" }
+    ],
+    history: [
+      { text: "William Lassell discovered Triton in 1846, just 17 days after Neptune's discovery.", source: "https://science.nasa.gov/neptune/moons/triton/" }
+    ]
+  },
+  "jpl-sat:402": {
+    science: [
+      { text: "Deimos is the smaller and smoother-looking of Mars's two small, heavily cratered moons.", source: "https://science.nasa.gov/mars/moons/deimos/" }
+    ],
+    history: [
+      { text: "Asaph Hall discovered Deimos in 1877.", source: "https://science.nasa.gov/mars/moons/deimos/" }
+    ]
+  },
+  "sbdb:20134340": {
+    science: [
+      { text: "Pluto is a dwarf planet in the Kuiper Belt beyond Neptune.", source: "https://science.nasa.gov/dwarf-planets/pluto/" }
+    ],
+    history: [
+      { text: "NASA's New Horizons made the first close flyby of Pluto in 2015.", source: "https://science.nasa.gov/mission/new-horizons/" }
+    ]
+  },
+  "jpl-sat:901": {
+    science: [
+      { text: "At about half Pluto's size, Charon is unusually large relative to its parent.", source: "https://science.nasa.gov/dwarf-planets/pluto/moons/charon/" }
+    ],
+    history: [
+      { text: "James Christy and Robert Harrington discovered Charon in 1978 while examining images of Pluto.", source: "https://science.nasa.gov/dwarf-planets/pluto/moons/charon/" }
+    ]
+  },
+  "sbdb:20000001": {
+    science: [
+      { text: "Ceres is the largest object in the main asteroid belt and the only dwarf planet in the inner solar system.", source: "https://science.nasa.gov/dwarf-planets/ceres/" }
+    ],
+    history: [
+      { text: "Giuseppe Piazzi discovered Ceres in 1801; NASA's Dawn became the first spacecraft to visit a dwarf planet there in 2015.", source: "https://science.nasa.gov/dwarf-planets/ceres/" }
+    ]
+  },
+  "sbdb:20000004": {
+    science: [
+      { text: "Vesta is a large asteroid in the main belt between Mars and Jupiter.", source: "https://science.nasa.gov/mission/dawn/" }
+    ],
+    history: [
+      { text: "Heinrich Olbers discovered Vesta in 1807, and NASA's Dawn orbited it from 2011 to 2012.", source: "https://science.nasa.gov/mission/dawn/" }
+    ]
+  },
+  "sbdb:1000012": {
+    science: [
+      { text: "Comet 67P's nucleus is thought to be quite porous, and when heated by the Sun it emits about twice as much dust as gas.", source: "https://science.nasa.gov/solar-system/comets/67p-churyumov-gerasimenko/" }
+    ],
+    history: [
+      { text: "ESA's Rosetta became the first spacecraft to orbit a comet, and its Philae lander made the first landing on a comet.", source: "https://science.nasa.gov/solar-system/comets/67p-churyumov-gerasimenko/" }
+    ]
   }
 };
