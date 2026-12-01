@@ -78,7 +78,7 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
     for (const button of elements.timeWarpButtons) {
       button.addEventListener("click", () => {
         flightController.setTimeWarp(button.dataset.warp);
-        for (const option of elements.timeWarpButtons) option.setAttribute("aria-pressed", String(option === button));
+        renderTimeWarp(button.dataset.warp);
       });
     }
 
@@ -254,8 +254,15 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
     elements.speedKmhValue.textContent = `${Math.round(speedKmPerSecond).toLocaleString("en-US")} km/s`;
   }
 
+  function renderTimeWarp(multiplier) {
+    for (const option of elements.timeWarpButtons) {
+      option.setAttribute("aria-pressed", String(Number(option.dataset.warp) === Number(multiplier)));
+    }
+  }
+
   function renderFlightFrame(snapshot) {
     if (snapshot.selectedTarget) renderCourseButton(snapshot.statusText?.startsWith("AUTOPILOT ·") ?? false);
+    renderTimeWarp(flightController.timeWarp);
     if (!snapshot.shouldRender || !snapshot.selectedTarget) return;
     elements.distance.innerHTML = snapshot.rangeAU < 0.02
       ? `${Math.round(snapshot.rangeKm).toLocaleString("en-US")} <span>KM</span>`

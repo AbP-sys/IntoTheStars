@@ -15,6 +15,8 @@ const TURN_RATE = 0.82;
 const ACCELERATION_RATE_PERCENT_PER_SECOND = 180;
 const DECELERATION_RATE_PERCENT_PER_SECOND = 240;
 const AIM_MIN_MARGIN_PX = 24;
+const AUTOPILOT_TIME_WARP_RESET_RANGE_AU = 2_000_000 / AU_KM;
+const AUTOPILOT_TIME_WARP_RESET_TOLERANCE_AU = 1 / AU_KM;
 
 // getAimView() -> { fovDegrees, viewportHeightPx } of the camera whose centre reticle follows ship forward.
 export function createFlightController({ ship, startPosition, destinations, navigation, getAimView }) {
@@ -188,7 +190,6 @@ export function createFlightController({ ship, startPosition, destinations, navi
       lastDisplayFrame = frame;
       approachingDestination = findApproachingDestination();
     }
-
     return {
       shouldRender,
       selectedTarget,
@@ -197,6 +198,7 @@ export function createFlightController({ ship, startPosition, destinations, navi
       progress,
       statusText: getStatusText(progress),
       approachingDestination,
+      timeWarp,
       thrust,
       acceleration,
       braking,
@@ -230,9 +232,27 @@ export function createFlightController({ ship, startPosition, destinations, navi
     const movement = forward.multiplyScalar(actualVelocityPercent.y);
     if (movement.lengthSq() === 0) return;
     const direction = movement.normalize();
+    const targetPosition = navigation.destinationPosition(selectedTarget);
+    const targetOffset = targetPosition.clone().sub(ship.position);
+    const targetRangeAU = targetOffset.length();
+    if (targetRangeAU <= AUTOPILOT_TIME_WARP_RESET_RANGE_AU + AUTOPILOT_TIME_WARP_RESET_TOLERANCE_AU) {
+      timeWarp = DEFAULT_TIME_WARP;
+    }
     const speedPerSecondAU = LIGHT_SPEED_KM_S / 100 / AU_KM * timeWarp;
     const requestedDistance = actualVelocityPercent.length() * speedPerSecondAU * deltaSeconds;
-    const distanceAlongRoute = direction.dot(offset) > 0 ? Math.min(requestedDistance, distance) : requestedDistance;
+    let distanceAlongRoute = direction.dot(offset) > 0 ? Math.min(requestedDistance, distance) : requestedDistance;
+    if (targetRangeAU > AUTOPILOT_TIME_WARP_RESET_RANGE_AU + AUTOPILOT_TIME_WARP_RESET_TOLERANCE_AU) {
+      const projectedDistance = targetOffset.dot(direction);
+      const discriminant = projectedDistance ** 2 -
+        (targetRangeAU ** 2 - AUTOPILOT_TIME_WARP_RESET_RANGE_AU ** 2);
+      if (projectedDistance > 0 && discriminant >= 0) {
+        const distanceToResetRange = projectedDistance - Math.sqrt(discriminant);
+        if (distanceToResetRange <= distanceAlongRoute) {
+          distanceAlongRoute = distanceToResetRange;
+          timeWarp = DEFAULT_TIME_WARP;
+        }
+      }
+    }
     ship.position.addScaledVector(direction, navigation.avoidBodyCollision(direction, distanceAlongRoute));
   }
 
@@ -247,10 +267,7 @@ export function createFlightController({ ship, startPosition, destinations, navi
     for (const destination of destinations.values()) {
       const position = navigation.destinationPosition(destination);
       const rangeAU = ship.position.distanceTo(position);
-      const approachRangeAU = destination.isRegion
-        ? destination.approachRangeAU
-        : Math.max(100000 / AU_KM, destination.radiusAU * 30);
-      if (rangeAU > approachRangeAU) continue;
+      if (rangeAU > getApproachRangeAU(destination)) continue;
       const isLastAimed = destination === lastAimedDestination;
       if (isLastAimed) lastAimedInRange = true;
       if (rangeAU < closestRangeAU) {
@@ -272,6 +289,12 @@ export function createFlightController({ ship, startPosition, destinations, navi
     if (lastAimedInRange) return lastAimedDestination;
     lastAimedDestination = null;
     return closestDestination;
+  }
+
+  function getApproachRangeAU(destination) {
+    return destination.isRegion
+      ? destination.approachRangeAU
+      : Math.max(100000 / AU_KM, destination.radiusAU * 30);
   }
 
   function getAimBasis() {
@@ -312,6 +335,7 @@ export function createFlightController({ ship, startPosition, destinations, navi
     setTimeWarp,
     reset,
     update,
+    get timeWarp() { return timeWarp; },
     get speedPercent() { return speedPercent; },
     get actualSpeedPercent() { return actualVelocityPercent.length(); },
     get selectedTarget() { return selectedTarget; }

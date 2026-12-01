@@ -96,6 +96,35 @@
         passed.push("initial heading survives startup and journey reset");
       }
 
+      function checkAutopilotTimeWarpReset() {
+        const target = body(3389.5, "planet");
+        const { ship, bodies, navigation } = setup(target);
+        ship.position.x = 10_000_000 / AU_KM;
+        const controller = createFlightController({ ship, startPosition: ship.position.clone(), destinations: bodies, navigation });
+        controller.selectDestination(target.id);
+        controller.setTimeWarp(1000);
+        controller.toggleAutopilot();
+
+        const farSnapshot = controller.update(1);
+        assert(farSnapshot.statusText === "AUTOPILOT · 1,000× SIM TIME", "autopilot keeps the selected time warp before the reset range");
+        let closeSnapshot;
+        let time = 51;
+        while (time <= 1000 && controller.timeWarp !== 1) {
+          closeSnapshot = controller.update(time);
+          time += 50;
+        }
+        assert(closeSnapshot, "autopilot reaches the reset range during the test");
+        const boundaryRangeKm = ship.position.distanceTo(target.position) * AU_KM;
+        assert(Math.abs(boundaryRangeKm - 2_000_000) < 1, `autopilot stops at 2 million km: ${boundaryRangeKm}`);
+        assert(closeSnapshot.timeWarp === 1, "time warp resets to 1× at 2 million km");
+        assert(closeSnapshot.statusText === "AUTOPILOT · 1× SIM TIME", "autopilot status reflects the reset time warp");
+        controller.update(time);
+        const nextRangeKm = ship.position.distanceTo(target.position) * AU_KM;
+        assert(nextRangeKm < 2_000_000, "autopilot continues toward the destination after the reset");
+        assert(2_000_000 - nextRangeKm < 100_000, "autopilot continues at the slower 1× rate");
+        passed.push("autopilot resets at 2 million km and continues at 1×");
+      }
+
       function checkMoon(radiusKm) {
         const target = body(radiusKm);
         const { ship, bodies, navigation } = setup(target);
@@ -179,6 +208,7 @@
 
       try {
         checkInitialHeading();
+        checkAutopilotTimeWarpReset();
         checkPhobosApproach(-150000);
         passed.push("Phobos approach with Mars intervening");
         checkPhobosApproach(150000);

@@ -355,12 +355,13 @@ test("native select deduplicates aliases and retains a selected moon across cont
       this.classList = { add() {}, remove() {} };
       this.style = {};
       this.textContent = "";
+      this.attributes = new Map();
       this.hidden = false;
       this._value = "";
     }
     addEventListener(type, handler) { this.listeners.set(type, handler); }
     dispatch(type, event = {}) { this.listeners.get(type)?.({ target: this, ...event }); }
-    setAttribute() {}
+    setAttribute(name, value) { this.attributes.set(name, value); }
     cloneNode() { const clone = new Element(this.tagName); clone.value = this.value; clone.textContent = this.textContent; return clone; }
     append(child) { child.parent = this; this.children.push(child); }
     add(child) { this.append(child); }
@@ -371,12 +372,18 @@ test("native select deduplicates aliases and retains a selected moon across cont
     set value(value) { this._value = value; }
   }
   const elements = new Map();
+  const timeWarpButtons = [1, 100, 1000].map((warp) => {
+    const button = new Element("BUTTON");
+    button.dataset.warp = String(warp);
+    button.setAttribute("aria-pressed", String(warp === 1));
+    return button;
+  });
   const document = {
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, new Element());
       return elements.get(selector);
     },
-    querySelectorAll() { return []; },
+    querySelectorAll(selector) { return selector === "[data-warp]" ? timeWarpButtons : []; },
     createElement(tag) { return new Element(tag.toUpperCase()); },
     addEventListener() {}
   };
@@ -393,7 +400,13 @@ test("native select deduplicates aliases and retains a selected moon across cont
   const moon = { id: "moon", name: "Moon", orbitKm: 0, catalogRecord: { id: "jpl-sat:301", name: "Moon" } };
   const phobos = { id: "jpl-sat:401", name: "Phobos", orbitKm: 0, catalogRecord: { id: "jpl-sat:401", name: "Phobos" } };
   const destinations = new Map([["earth", earth], ["moon", moon], [phobos.id, phobos]]);
-  const flight = { speedPercent: 70, selectDestination: (id) => destinations.get(id), pressKey() { throw new Error("select key reached flight controls"); } };
+  const flight = {
+    speedPercent: 70,
+    timeWarp: 100,
+    setTimeWarp(multiplier) { this.timeWarp = Number(multiplier); },
+    selectDestination: (id) => destinations.get(id),
+    pressKey() { throw new Error("select key reached flight controls"); }
+  };
   const windowListeners = new Map();
   let selectedRecord = null;
   let retries = 0;
@@ -413,6 +426,13 @@ test("native select deduplicates aliases and retains a selected moon across cont
       onSelectCatalogRecord: (record) => { selectedRecord = record; },
       onRetryContext: () => { retries += 1; }
     });
+    assert.equal(timeWarpButtons[1].attributes.get("aria-pressed"), "false");
+    timeWarpButtons[1].dispatch("click");
+    assert.equal(timeWarpButtons[1].attributes.get("aria-pressed"), "true");
+    flight.timeWarp = 1;
+    view.renderFlightFrame({ shouldRender: false, selectedTarget: phobos, statusText: "AUTOPILOT · 1× SIM TIME" });
+    assert.equal(timeWarpButtons[0].attributes.get("aria-pressed"), "true");
+    assert.equal(timeWarpButtons[1].attributes.get("aria-pressed"), "false");
     view.setDestinationContext([moon, phobos], "Mars");
     assert.equal(select.options.filter((option) => option.value === "moon").length, 1);
     assert.equal(select.options.filter((option) => option.value === phobos.id).length, 1);
