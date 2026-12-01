@@ -7,11 +7,15 @@ import { AU_KM } from "/data/solar-system.js";
 import { createFlightNavigation } from "/flight/navigation.js";
 import { createFlightController } from "/flight/flight-controller.js";
 import { createSolarSystemScene } from "/scene/solar-system-scene.js";
+import { createBackgroundMusic } from "/audio/background-music.js";
 
 const sceneRoot = document.querySelector("#scene");
 const loadingState = document.querySelector("#loading");
 const errorState = document.querySelector("#error-state");
 const sceneLabels = [...document.querySelectorAll("[data-scene-label]")];
+const backgroundMusic = createBackgroundMusic();
+window.addEventListener("pointerdown", backgroundMusic.unlock, { passive: true });
+window.addEventListener("keydown", backgroundMusic.unlock);
 const bodies = new Map();
 const destinations = new Map();
 const catalogDestinations = new Map();
@@ -138,7 +142,11 @@ function animate(time) {
     approaching: getCatalogDestination(currentApproachingDestination),
     timeMs: time
   });
-  explorerInterface.renderFlightFrame(flightSnapshot);
+  const inCloseApproach = explorerInterface.renderFlightFrame(flightSnapshot);
+  backgroundMusic.update(time, {
+    inCloseApproach,
+    speedPercent: flightController.actualSpeedPercent
+  });
   if (time - nearbyUpdateTime >= 160) {
     nearbyUpdateTime = time;
     const activeRegion = flightSnapshot.selectedTarget?.isRegion

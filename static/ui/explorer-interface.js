@@ -263,7 +263,7 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
   function renderFlightFrame(snapshot) {
     if (snapshot.selectedTarget) renderCourseButton(snapshot.statusText?.startsWith("AUTOPILOT ·") ?? false);
     renderTimeWarp(flightController.timeWarp);
-    if (!snapshot.shouldRender || !snapshot.selectedTarget) return;
+    if (!snapshot.shouldRender || !snapshot.selectedTarget) return Boolean(approachingDestination);
     elements.distance.innerHTML = snapshot.rangeAU < 0.02
       ? `${Math.round(snapshot.rangeKm).toLocaleString("en-US")} <span>KM</span>`
       : `${snapshot.rangeAU.toFixed(2)} <span>AU</span>`;
@@ -300,7 +300,7 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
         placementDirty = true;
         layoutCacheDirty = true;
       }
-      return;
+      return true;
     }
 
     if (bodyFacts.currentBodyId) hideApproachPanel();
@@ -313,6 +313,7 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
     placementDirty = true;
     layoutCacheDirty = true;
     elements.bodyFacts.classList.remove("is-projection-hidden");
+    return false;
   }
 
   function updateApproachPanel(camera, ship) {

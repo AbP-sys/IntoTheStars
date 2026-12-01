@@ -142,7 +142,8 @@ test("nearby planet context follows flight and ignores stale catalog responses",
         },
         updateThrusters() {}, updateCamera() {}, updateCatalogBodies: () => ({ closeUp: null }), setCatalogRecords() {}
       };
-    }
+    },
+    createBackgroundMusic: () => ({ unlock() {}, update() {} })
   };
   replaceGlobal("document", document);
   replaceGlobal("window", { addEventListener() {} });
@@ -155,7 +156,7 @@ test("nearby planet context follows flight and ignores stale catalog responses",
     const source = (await readFile(new URL("../../static/app.js", import.meta.url), "utf8"))
       .replace(/^import .*;\n/gm, "")
       + "\nexport { animate, findNearbyPlanet, updateApproachContext };";
-    const prefix = "const { THREE, createBodyFactsPanel, createExplorerInterface, createCatalog, createDestinationAdapter, LEGACY_BODY_IDS, loadContextChildren, AU_KM, createFlightNavigation, createFlightController, createSolarSystemScene } = globalThis.__contextTestMocks;\n";
+    const prefix = "const { THREE, createBodyFactsPanel, createExplorerInterface, createCatalog, createDestinationAdapter, LEGACY_BODY_IDS, loadContextChildren, AU_KM, createFlightNavigation, createFlightController, createSolarSystemScene, createBackgroundMusic } = globalThis.__contextTestMocks;\n";
     const app = await import(`data:text/javascript;base64,${Buffer.from(prefix + source).toString("base64")}`);
     await flush();
     assert.equal(spawnPosition.distanceTo(sceneBodies.get("earth").position), 30000);
