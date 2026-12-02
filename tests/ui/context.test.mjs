@@ -210,7 +210,6 @@ test("nearby planet context follows flight and ignores stale catalog responses",
     assert.equal(sceneBodies.get(deimos.id), deimos);
     interfaceOptions.onSelectCatalogRecord(view.context[0].catalogRecord);
     assert.equal(flight.selectedTarget.id, "jpl-sat:401");
-    assert.equal(elements.get("#target-distance-label").textContent, "DISTANCE");
 
     approaching = deimos;
     ship.position.x = 7100000;

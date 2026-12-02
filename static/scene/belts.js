@@ -9,9 +9,12 @@ import {
   AMBIENT_LIGHT_COLOR,
   AMBIENT_LIGHT_INTENSITY,
   SUNLIGHT_COLOR,
-  SUNLIGHT_DECAY,
-  SUNLIGHT_INTENSITY
+  SUNLIGHT_DECAY
 } from "./lighting.js";
+
+// Keep schematic belts independent of the scene Sun intensity.
+const BELT_SUN_INTENSITY = 3.2;
+const BELT_LIGHTING_SCALE = 0.8;
 
 export function addAsteroidBelts(context) {
   const asteroidBelt = addParticleBelt(
@@ -59,9 +62,9 @@ function addParticleBelt(context, innerAU, outerAU, count, thicknessAU, initialS
     uniforms: {
       uMap: { value: particleTexture },
       uAmbientColor: { value: new THREE.Color(AMBIENT_LIGHT_COLOR) },
-      uAmbientIntensity: { value: AMBIENT_LIGHT_INTENSITY },
+      uAmbientIntensity: { value: AMBIENT_LIGHT_INTENSITY * BELT_LIGHTING_SCALE },
       uSunColor: { value: new THREE.Color(SUNLIGHT_COLOR) },
-      uSunIntensity: { value: SUNLIGHT_INTENSITY },
+      uSunIntensity: { value: BELT_SUN_INTENSITY * BELT_LIGHTING_SCALE },
       uSunDecay: { value: SUNLIGHT_DECAY }
     },
     vertexShader: `

@@ -36,7 +36,6 @@
           <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
           <span>INTO THE STARS</span>
         </a>
-        <div class="mission-tag"><span class="live-dot"></span> SOLAR FIELD GUIDE <span class="tag-divider">/</span> 001</div>
         <button id="reset-view" class="reset-button" type="button" title="Return to Earth start" aria-label="Reset journey to Earth">
           <span aria-hidden="true">↺</span><span class="reset-label">RESET JOURNEY</span>
         </button>
@@ -68,7 +67,6 @@
         <p id="destination-context-status" class="destination-context-status" role="status" aria-live="polite" hidden></p>
         <button id="destination-context-retry" class="destination-context-retry" type="button" hidden>RETRY DESTINATIONS</button>
         <button id="course-button" class="course-button" type="button">ENGAGE COURSE <span aria-hidden="true">↗</span></button>
-        <p class="target-detail"><span id="target-distance-label">MEAN ORBIT</span><span id="target-distance">ORBITAL DISTANCE UNAVAILABLE</span></p>
       </section>
 
       <section class="journey" aria-label="Journey progress">
@@ -136,38 +134,6 @@
           <p id="history-claim" class="claim-text"></p>
         </section>
       </aside>
-
-      <footer class="bottom-note">
-        <span><span class="scale-icon">◎</span> BODY SIZES &amp; SNAPSHOT POSITIONS TO SCALE · BELTS SCHEMATIC <i></i> MAPS ILLUSTRATIVE</span>
-        <button id="credits-toggle" class="credits-toggle" type="button" aria-expanded="false" aria-controls="credits-panel">IMAGE SOURCES <span aria-hidden="true">+</span></button>
-      </footer>
-
-      <section id="credits-panel" class="credits-panel" hidden aria-label="Image and data credits">
-        <button id="credits-close" type="button" aria-label="Close image sources">×</button>
-        <p class="eyebrow">TEXTURES, SKY &amp; DATA</p>
-        <p>Earth · NASA Earth Observatory, Blue Marble: Next Generation</p>
-        <p>Moon · NASA Goddard Scientific Visualization Studio, LROC color mosaic</p>
-        <p>Io · <a href="https://astrogeology.usgs.gov/search/map/io_galileo_ssi_voyager_color_merged_global_mosaic_1km" target="_blank" rel="noreferrer">USGS Astrogeology Science Center, Galileo and Voyager</a>. Reduced-resolution color mosaic; coverage varies and poles are interpolated.</p>
-        <p>Phobos · <a href="https://astrogeology.usgs.gov/search/map/phobos_viking_global_mosaic_5m" target="_blank" rel="noreferrer">Phil Stooke/USGS</a>. Reduced-resolution mosaic with artistic treatment; the spherical rendering does not reproduce its irregular shape.</p>
-        <p>Sun and planets · Solar System Scope 2K textures, CC BY 4.0. Maps include filled gaps and enhanced color; not all are direct photographs.</p>
-        <p>Milky Way panorama · ESO/S. Brunier, CC BY 4.0. Illustrative sky photography, not a star catalog. Supplemental procedural stars remain a separate illustrative layer.</p>
-        <p>Main asteroid / Kuiper belts · schematic particle distributions; not individual measured objects.</p>
-        <p>Asteroid and Kuiper Belt surfaces use locally generated particle colors and geometry; their rendered thickness and density are illustrative.</p>
-        <p>Mean radii · NASA/JPL Planetary Physical Parameters. Mean orbital distances · NASA NSSDCA Fact Sheets.</p>
-        <p>Fixed body positions · <a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noreferrer">NASA/JPL Horizons</a>, 2026-11-10 00:00 TDB snapshot; heliocentric ICRF vectors. Positions are fixed at this epoch, not live ephemerides.</p>
-        <p>Belt plane alignment · <a href="https://ssd.jpl.nasa.gov/horizons/manual.html#ecliptic" target="_blank" rel="noreferrer">JPL Horizons' fixed J2000.0 IAU76/80 obliquity</a> (84,381.448 arcseconds) applied to schematic ecliptic-plane distributions.</p>
-        <p>Satellite data · NASA/JPL <a href="https://ssd.jpl.nasa.gov/sats/elem/" target="_blank" rel="noreferrer">mean orbital elements</a> and <a href="https://ssd.jpl.nasa.gov/sats/phys_par/" target="_blank" rel="noreferrer">physical parameters</a>. Mean elements are approximate, not live ephemerides; some radii are unavailable.</p>
-        <p class="credits-license">Body radii and snapshot coordinates share AU scale. Faint orbit lines are schematic circles through fixed body snapshots and their parent, not ephemerides; belt particles show illustrative radial regions aligned to the ecliptic. Simulation time compression is separate from the selected ship speed.</p>
-        <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank" rel="noreferrer">Earth source ↗</a>
-        <a href="https://svs.gsfc.nasa.gov/4720/" target="_blank" rel="noreferrer">Moon source &amp; credit ↗</a>
-        <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">Texture pack &amp; license ↗</a>
-        <a href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">ESO Milky Way panorama ↗</a>
-        <a href="https://www.eso.org/public/copyright/" target="_blank" rel="noreferrer">ESO image-use terms ↗</a>
-        <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html" target="_blank" rel="noreferrer">JPL radii ↗</a>
-        <a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/index.html" target="_blank" rel="noreferrer">NASA orbit distances ↗</a>
-        <a href="https://science.nasa.gov/solar-system/asteroids/" target="_blank" rel="noreferrer">NASA asteroids ↗</a>
-        <a href="https://science.nasa.gov/solar-system/kuiper-belt/" target="_blank" rel="noreferrer">NASA Kuiper Belt ↗</a>
-      </section>
 
       <div id="loading" class="loading-state" role="status"><span class="loading-orbit"></span><span>ENTERING EARTH ORBIT</span></div>
       <p id="error-state" class="error-state" role="alert" hidden>The 3D scene could not load. Check your connection and reload.</p>

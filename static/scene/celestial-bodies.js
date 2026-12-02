@@ -12,17 +12,21 @@ export function addSolarSystemBodies(context) {
       ? new THREE.Vector3()
       : new THREE.Vector3(Math.cos(data.phase), 0, Math.sin(data.phase)).multiplyScalar(data.orbitKm / AU_KM);
     const radiusAU = data.radiusKm / AU_KM;
+    const isSun = data.id === "sun";
     const texture = new THREE.TextureLoader().load(`/assets/${data.texture}`, undefined, undefined, onTextureError);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-    const material = data.id === "sun"
+    const material = isSun
       ? new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
       : new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9, metalness: 0 });
+    if (isSun) material.color.setRGB(1.35, 1.35, 1.35);
+    if (data.id === "mercury") material.color.setScalar(0.45);
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(radiusAU, 48, 32), material);
     mesh.position.copy(position);
     mesh.name = `${data.name} · true mean radius`;
     scene.add(mesh);
+    if (isSun) addSunGlow(scene, position, radiusAU);
 
     const body = { ...data, classification: data.kind, position, radiusAU, mesh };
     bodies.set(body.id, body);
@@ -42,6 +46,113 @@ export function addSolarSystemBodies(context) {
     guide.geometry.setFromPoints(createOrbitGuidePoints(center, position));
     guide.geometry.computeBoundingSphere();
   };
+}
+
+const RAY_FADE_START_AU = 0.8;
+const RAY_FADE_END_AU = 1;
+
+function addSunGlow(scene, position, radiusAU) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const context = canvas.getContext("2d");
+  const center = 512;
+  const halo = context.createRadialGradient(center, center, 0, center, center, center);
+  halo.addColorStop(0, "rgba(255, 255, 255, 1)");
+  halo.addColorStop(0.018, "rgba(255, 255, 255, 0.95)");
+  halo.addColorStop(0.055, "rgba(255, 250, 235, 0.42)");
+  halo.addColorStop(0.16, "rgba(225, 235, 255, 0.12)");
+  halo.addColorStop(0.55, "rgba(205, 220, 255, 0.012)");
+  halo.addColorStop(1, "rgba(205, 220, 255, 0)");
+  context.fillStyle = halo;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  const rayCanvas = document.createElement("canvas");
+  rayCanvas.width = 512;
+  rayCanvas.height = 32;
+  const rayContext = rayCanvas.getContext("2d");
+  const rayPixels = rayContext.createImageData(rayCanvas.width, rayCanvas.height);
+  for (let x = 0; x < rayCanvas.width; x += 1) {
+    const progress = x / (rayCanvas.width - 1);
+    const width = 2.6 - progress * 1.8;
+    const fade = (1 - progress) ** 1.25;
+    for (let y = 0; y < rayCanvas.height; y += 1) {
+      const offset = (y + 0.5 - rayCanvas.height / 2) / width;
+      const pixel = (y * rayCanvas.width + x) * 4;
+      rayPixels.data[pixel] = 255;
+      rayPixels.data[pixel + 1] = 250;
+      rayPixels.data[pixel + 2] = 240;
+      rayPixels.data[pixel + 3] = 255 * fade * Math.exp(-0.5 * offset * offset);
+    }
+  }
+  rayContext.putImageData(rayPixels, 0, 0);
+
+  const starburstCanvas = document.createElement("canvas");
+  starburstCanvas.width = canvas.width;
+  starburstCanvas.height = canvas.height;
+  const starburstContext = starburstCanvas.getContext("2d");
+  const lengths = [1, 0.78, 0.94, 0.83, 0.97, 0.72, 0.91, 0.8, 1, 0.76, 0.92, 0.85];
+  starburstContext.globalCompositeOperation = "lighter";
+  for (let index = 0; index < lengths.length; index += 1) {
+    starburstContext.save();
+    starburstContext.translate(center, center);
+    starburstContext.rotate(index * Math.PI * 2 / lengths.length + 0.08);
+    starburstContext.globalAlpha = index % 3 === 0 ? 1 : 0.75;
+    starburstContext.drawImage(rayCanvas, 0, -rayCanvas.height / 2, center * lengths[index] * 0.7, rayCanvas.height);
+    starburstContext.restore();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false
+  }));
+  const starburstTexture = new THREE.CanvasTexture(starburstCanvas);
+  starburstTexture.colorSpace = THREE.SRGBColorSpace;
+  const starburst = new THREE.Sprite(glow.material.clone());
+  starburst.material.map = starburstTexture;
+  const baseSize = radiusAU * 160;
+  const cameraOffset = new THREE.Vector3();
+  const glareAxis = new THREE.Vector3(1, 1, 1).normalize();
+  const projectedCenter = new THREE.Vector3();
+  const projectedAxis = new THREE.Vector3();
+  glow.name = "Illustrative camera-style solar glare";
+  starburst.name = "Illustrative solar diffraction spikes";
+  for (const sprite of [glow, starburst]) {
+    sprite.position.copy(position);
+    sprite.scale.set(baseSize, baseSize, 1);
+    sprite.renderOrder = 10;
+    sprite.onBeforeRender = (_renderer, _scene, camera) => {
+      cameraOffset.subVectors(camera.position, position);
+      const distance = cameraOffset.length();
+      const size = Math.min(baseSize, distance * 0.8);
+      // Ray length is bounded from 0.65 to 1.35 times its one-AU baseline.
+      const rayScale = 0.65 + 0.7 * distance / (distance + 1);
+      const spriteSize = sprite === starburst ? size * rayScale : size;
+      sprite.scale.set(spriteSize, spriteSize, 1);
+      sprite.material.opacity = THREE.MathUtils.smoothstep(distance / radiusAU, 1, 15);
+      if (sprite === starburst) sprite.material.opacity *= THREE.MathUtils.smoothstep(distance, RAY_FADE_START_AU, RAY_FADE_END_AU);
+      if (distance > radiusAU) {
+        projectedCenter.copy(position).project(camera);
+        projectedAxis.copy(position).addScaledVector(glareAxis, Math.min(radiusAU, distance * 0.001)).project(camera);
+        const x = (projectedAxis.x - projectedCenter.x) * camera.aspect;
+        const y = projectedAxis.y - projectedCenter.y;
+        if (x * x + y * y > 1e-12) {
+          // Follow a projected world direction with a gentle view-angle twist.
+          sprite.material.rotation = Math.atan2(-x, y)
+            + 0.5 * (Math.atan(projectedCenter.x * camera.aspect) + Math.atan(projectedCenter.y));
+        }
+      }
+      // Put the glare just in front of the disc while retaining depth testing against other bodies.
+      if (distance > 0) sprite.position.copy(position).addScaledVector(cameraOffset, Math.min(radiusAU * 1.01, distance * 0.5) / distance);
+      sprite.updateMatrixWorld();
+    };
+    scene.add(sprite);
+  }
 }
 
 function addMoon(context, orbitGuides) {

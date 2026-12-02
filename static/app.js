@@ -214,7 +214,6 @@ function selectCatalogRecord(record) {
   refreshCatalogRenderIndex();
   explorerInterface.selectCatalogDestination(destination);
   syncSelectedCatalogDestination(destination);
-  renderCatalogDestinationDescription(destination);
 }
 
 function syncSelectedCatalogDestination(destination) {
@@ -235,8 +234,7 @@ function syncSelectedCatalogDestination(destination) {
     document.querySelector("#target-name").textContent = destination.name;
     document.querySelector("#journey-end").textContent = destination.name.toUpperCase();
     document.querySelector(".progress-track").setAttribute("aria-label", `Distance traveled toward ${destination.name}`);
-    renderCatalogDestinationDescription(destination);
-  }
+    }
   const isLegacyDestination = previousDestination?.legacyId
     || Object.values(LEGACY_BODY_IDS).includes(previousDestinationId);
   if (previousDestinationId && !isLegacyDestination
@@ -250,13 +248,6 @@ function syncSelectedCatalogDestination(destination) {
   }
   pruneContextualDestinations();
   refreshCatalogRenderIndex();
-}
-
-function renderCatalogDestinationDescription(destination) {
-  document.querySelector("#target-distance-label").textContent = destination.isRegion ? "SCHEMATIC EXTENT" : "DISTANCE";
-  document.querySelector("#target-distance").textContent = Number.isFinite(destination.orbitKm)
-    ? `${destination.orbitKm.toLocaleString("en-US", { maximumFractionDigits: 0 })} KM FROM ${destination.distanceReferenceName.toUpperCase()}`
-    : "ORBITAL DISTANCE UNAVAILABLE";
 }
 
 function getCatalogDestination(destination) {

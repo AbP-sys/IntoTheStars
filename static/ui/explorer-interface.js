@@ -16,8 +16,6 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
     contextRetry: document.querySelector("#destination-context-retry"),
     courseButton: document.querySelector("#course-button"),
     targetName: document.querySelector("#target-name"),
-    targetDistanceLabel: document.querySelector("#target-distance-label"),
-    targetDistance: document.querySelector("#target-distance"),
     bodyFacts: document.querySelector("#body-facts"),
     speedSlider: document.querySelector("#speed-slider"),
     speedValue: document.querySelector("#speed-value"),
@@ -111,7 +109,6 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
       flightController.setSpeed(elements.speedSlider.value);
       renderSpeed();
     });
-    connectCreditsPanel();
   }
 
   function selectDestination(bodyId) {
@@ -125,12 +122,6 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
     else elements.destinationSelect.selectedIndex = -1;
     renderCourseButton(false);
     setFadingText(elements.targetName, target.name);
-    setFadingText(elements.targetDistanceLabel, target.isRegion
-      ? "SCHEMATIC EXTENT"
-      : target.positionQuality === "schematic-legacy-fallback"
-        ? "SCHEMATIC POSITION"
-        : target.catalogRecord ? "ORBITAL DISTANCE" : "MEAN ORBIT");
-    setFadingText(elements.targetDistance, getDestinationDescription(target));
     setFadingText(elements.journeyEnd, target.name.toUpperCase());
     elements.progressBar.setAttribute("aria-label", `Distance traveled toward ${target.name}`);
     elements.journeyState.textContent = `READY · CRUISE ${flightController.speedPercent}% c`;
@@ -189,21 +180,6 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
     elements.contextStatus.textContent = message;
     elements.contextStatus.hidden = !message;
     elements.contextRetry.hidden = !canRetry;
-  }
-
-  function getDestinationDescription(target) {
-    if (target.id === "sun") return "SYSTEM CENTER";
-    if (target.isRegion) return `${target.innerAU.toFixed(2)}–${target.outerAU.toFixed(2)} AU FROM SUN · SCHEMATIC EXTENT`;
-    if (target.positionQuality === "schematic-legacy-fallback" || !Number.isFinite(target.orbitKm)) {
-      return "ORBITAL DISTANCE UNAVAILABLE";
-    }
-    if (target.catalogRecord) {
-      const parentId = target.parentId ?? target.catalogRecord.parentId;
-      const referenceName = target.distanceReferenceName ?? destinations.get(parentId)?.name ?? parentId;
-      const distance = (target.orbitKm / 1000000).toLocaleString("en-US", { maximumFractionDigits: 1 });
-      return `${distance} MILLION KM${referenceName ? ` FROM ${referenceName.toUpperCase()}` : " FROM PARENT"}`;
-    }
-    return `${(target.orbitKm / 1000000).toFixed(1)} MILLION KM FROM SUN`;
   }
 
   function handleKeyDown(event) {
@@ -539,7 +515,7 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
   }
 
   function getVisibleHudBounds(rootRect, viewport, panel) {
-    return [...document.querySelectorAll(".topbar, .target, .journey, .controls, .speed-control, .bottom-note, .credits-panel:not([hidden]), .scene-labels button:not([hidden])")]
+    return [...document.querySelectorAll(".topbar, .target, .journey, .controls, .speed-control, .scene-labels button:not([hidden])")]
       .filter((element) => element !== panel)
       .map((element) => {
         const rect = element.getBoundingClientRect();
@@ -603,24 +579,6 @@ export function createExplorerInterface({ root, destinations, sceneLabels, fligh
       button.style.top = `${top}px`;
       placedLabels.push({ left: clampedLeft, top, right: clampedLeft + labelWidth, bottom: top + labelHeight });
     }
-  }
-
-  function connectCreditsPanel() {
-    const creditsPanel = document.querySelector("#credits-panel");
-    const creditsToggle = document.querySelector("#credits-toggle");
-    const closeCredits = () => {
-      creditsPanel.hidden = true;
-      creditsToggle.setAttribute("aria-expanded", "false");
-      creditsToggle.querySelector("span").textContent = "+";
-      layoutCacheDirty = true;
-    };
-    creditsToggle.addEventListener("click", () => {
-      creditsPanel.hidden = !creditsPanel.hidden;
-      creditsToggle.setAttribute("aria-expanded", String(!creditsPanel.hidden));
-      creditsToggle.querySelector("span").textContent = creditsPanel.hidden ? "+" : "−";
-      layoutCacheDirty = true;
-    });
-    document.querySelector("#credits-close").addEventListener("click", closeCredits);
   }
 
   return { renderFlightFrame, updateSceneLabels, updateApproachPanel, selectCatalogDestination, setDestinationContext, setContextStatus };
