@@ -140,7 +140,8 @@ test("nearby planet context follows flight and ignores stale catalog responses",
           spawnDirection = direction.clone();
           ship.position.copy(position);
         },
-        updateThrusters() {}, updateCamera() {}, updateCatalogBodies: () => ({ closeUp: null }), setCatalogRecords() {}
+        updateThrusters() {}, updateCamera() {}, updateOrbitGuide() {},
+        updateCatalogBodies: () => ({ closeUp: null }), setCatalogRecords() {}
       };
     },
     createBackgroundMusic: () => ({ unlock() {}, update() {} })

@@ -31,7 +31,7 @@ export function createSolarSystemScene(root, bodies, destinations, onTextureErro
   root.append(context.renderer.domElement);
 
   addEnvironment(context);
-  addSolarSystemBodies(context);
+  const updateOrbitGuide = addSolarSystemBodies(context);
   addAsteroidBelts(context);
   const catalogBodyRenderer = createBodyRenderer({
     scene: context.scene,
@@ -71,6 +71,7 @@ export function createSolarSystemScene(root, bodies, destinations, onTextureErro
     },
     updateThrusters: (snapshot, time) => spacecraft.updateThrusters(snapshot, time, reducedMotion),
     updateCamera: cameraMotion.update,
+    updateOrbitGuide,
     setCatalogRecords(records) {
       catalogBodyIndex = buildSpatialIndex(records, { cellSize: 0.01 });
     },

@@ -12,9 +12,7 @@ const TRACKS = {
   ]
 };
 
-const MOVEMENT_START_BUFFER_MS = 1500;
-const MOVEMENT_STOP_BUFFER_MS = 4000;
-const FADE_DURATION_MS = 1800;
+const FADE_DURATION_MS = 3600;
 
 export function createBackgroundMusic({
   audioFactory = () => new Audio(),
@@ -23,9 +21,6 @@ export function createBackgroundMusic({
 } = {}) {
   const decks = [createDeck(), createDeck()];
   let playbackUnlocked = false;
-  let movingSince = null;
-  let lastMovingAt = null;
-  let ambientArmed = false;
   let activeCategory = null;
   let requestedTrack = null;
   let transition = null;
@@ -53,33 +48,14 @@ export function createBackgroundMusic({
     }
   }
 
-  function update(timeMs, { inCloseApproach = false, speedPercent = 0 } = {}) {
+  function update(timeMs, { inCloseApproach = false } = {}) {
     lastUpdateTime = timeMs;
     advanceTransition(timeMs);
 
-    const isMoving = Number.isFinite(speedPercent) && speedPercent > 0;
-    if (isMoving) {
-      if (movingSince === null) movingSince = timeMs;
-      lastMovingAt = timeMs;
-      if (timeMs - movingSince >= MOVEMENT_START_BUFFER_MS) ambientArmed = true;
-    } else {
-      movingSince = null;
-      if (ambientArmed && lastMovingAt !== null
-        && timeMs - lastMovingAt >= MOVEMENT_STOP_BUFFER_MS) {
-        ambientArmed = false;
-      }
-    }
-
-    const category = inCloseApproach
-      ? "closeApproach"
-      : ambientArmed && (isMoving || (lastMovingAt !== null
-        && timeMs - lastMovingAt < MOVEMENT_STOP_BUFFER_MS))
-        ? "ambient"
-        : null;
+    const category = inCloseApproach ? "closeApproach" : "ambient";
     if (category !== activeCategory) {
       activeCategory = category;
-      const track = category ? chooseTrack(category) : null;
-      requestTrack(track, timeMs);
+      requestTrack(chooseTrack(category), timeMs);
     }
     advanceTransition(timeMs);
   }
@@ -97,10 +73,6 @@ export function createBackgroundMusic({
   function requestTrack(track, timeMs) {
     requestedTrack = track;
     if (!playbackUnlocked) return;
-    if (track === null) {
-      beginFadeToSilence(timeMs);
-      return;
-    }
 
     let targetIndex = decks.findIndex((deck) => deck.track === track);
     if (targetIndex < 0) {
@@ -139,8 +111,7 @@ export function createBackgroundMusic({
       fromIndex,
       toIndex: targetIndex,
       fromStart: decks[fromIndex].gain,
-      toStart: decks[targetIndex].gain,
-      toSilence: false
+      toStart: decks[targetIndex].gain
     };
   }
 
@@ -154,43 +125,18 @@ export function createBackgroundMusic({
     setDeckVolume(deck);
   }
 
-  function beginFadeToSilence(timeMs) {
-    if (!decks.some((deck) => deck.gain > 0 || !deck.audio.paused)) {
-      transition = null;
-      decks.forEach(stopDeck);
-      return;
-    }
-    transition = {
-      startTime: timeMs,
-      fromIndex: 0,
-      toIndex: 1,
-      fromStart: decks[0].gain,
-      toStart: decks[1].gain,
-      toSilence: true
-    };
-  }
-
   function advanceTransition(timeMs) {
     if (!transition) return;
     const progress = Math.min(1, Math.max(0, (timeMs - transition.startTime) / FADE_DURATION_MS));
-    if (transition.toSilence) {
-      decks[0].gain = transition.fromStart * (1 - progress);
-      decks[1].gain = transition.toStart * (1 - progress);
-    } else {
-      decks[transition.fromIndex].gain = transition.fromStart * (1 - progress);
-      decks[transition.toIndex].gain =
-        transition.toStart + (1 - transition.toStart) * progress;
-    }
+    decks[transition.fromIndex].gain = transition.fromStart * (1 - progress);
+    decks[transition.toIndex].gain =
+      transition.toStart + (1 - transition.toStart) * progress;
     decks.forEach(setDeckVolume);
 
     if (progress < 1) return;
-    if (transition.toSilence) {
-      decks.forEach(stopDeck);
-    } else {
-      stopDeck(decks[transition.fromIndex]);
-      decks[transition.toIndex].gain = 1;
-      setDeckVolume(decks[transition.toIndex]);
-    }
+    stopDeck(decks[transition.fromIndex]);
+    decks[transition.toIndex].gain = 1;
+    setDeckVolume(decks[transition.toIndex]);
     transition = null;
   }
 

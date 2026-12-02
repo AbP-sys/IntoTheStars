@@ -65,7 +65,7 @@ export function createBodyFactsPanel() {
       : body.catalogRecord
         ? renderCatalogRows(body)
       : [
-          ["Classification", body.kind],
+          ["Classification", body.classification ?? body.kind],
           ["Mean radius", `${body.radiusKm.toLocaleString("en-US")} km`],
           [body.id === "sun" ? "System position" : body.parentId
             ? `Mean orbital distance from ${body.distanceReferenceName ?? "parent"}`
@@ -109,7 +109,7 @@ export function createBodyFactsPanel() {
 
   function renderCatalogRows(body) {
     const record = body.catalogRecord;
-    const classification = body.kind ?? record.kind ?? record.classification ?? "Unknown";
+    const classification = body.classification ?? record.classification ?? body.kind ?? record.kind ?? "Unknown";
     const radius = body.radiusIsFallback
       ? "SIZE UNAVAILABLE · DISPLAY SCALE FALLBACK"
       : Number.isFinite(body.radiusKm)

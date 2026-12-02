@@ -50,48 +50,67 @@ function createPlayer(random = () => 0) {
   return { player, audios };
 }
 
-test("ambient playback waits for sustained movement and has a stop grace period", async () => {
+test("ambient playback starts and continues regardless of ship movement", async () => {
   const { player, audios } = createPlayer();
   player.update(0, { speedPercent: 0 });
-  player.update(0, { speedPercent: 1 });
-  player.update(1499, { speedPercent: 1 });
-  assert.equal(audios.reduce((count, audio) => count + audio.playCount, 0), 0);
-
-  player.update(1500, { speedPercent: 1 });
   await Promise.resolve();
-  assert.equal(audios.reduce((count, audio) => count + audio.playCount, 0), 1);
-  player.update(3300, { speedPercent: 1 });
-  assert.equal(audios.find((audio) => !audio.paused).volume, 1);
+  const ambientTrack = audios.find((audio) => !audio.paused);
+  assert.match(ambientTrack.src, /ambient\.mp3$/);
 
-  player.update(3301, { speedPercent: 0 });
-  player.update(7299, { speedPercent: 0 });
-  assert.equal(audios.some((audio) => !audio.paused), true);
-  player.update(7300, { speedPercent: 0 });
-  assert.equal(audios.some((audio) => !audio.paused), true);
-  player.update(9100, { speedPercent: 0 });
-  assert.equal(audios.some((audio) => !audio.paused), false);
+  player.update(1800, { speedPercent: 0 });
+  assert.equal(audios.find((audio) => !audio.paused).volume, 1);
+  player.update(6000, { speedPercent: 70 });
+  assert.equal(ambientTrack.paused, false);
+  assert.equal(audios.reduce((count, audio) => count + audio.playCount, 0), 1);
 });
 
-test("close approach starts a tagged track immediately and fades into the ambient category", async () => {
+test("close approach overrides ambient, then fades back to ambient", async () => {
   const { player, audios } = createPlayer();
+  player.update(0);
+  await Promise.resolve();
+  const ambientTrack = audios.find((audio) => !audio.paused);
+  assert.match(ambientTrack.src, /ambient\.mp3$/);
+
+  player.update(1800);
+  assert.equal(ambientTrack.volume, 1);
+  player.update(1801, { inCloseApproach: true });
+  await Promise.resolve();
+  const closeTrack = audios.find((audio) => !audio.paused && audio !== ambientTrack);
+  assert.match(closeTrack.src, /close-approach\.mp3$/);
+
+  player.update(2701, { inCloseApproach: true });
+  assert.ok(ambientTrack.volume > 0 && ambientTrack.volume < 1);
+  assert.ok(closeTrack.volume > 0 && closeTrack.volume < 1);
+  player.update(3601, { inCloseApproach: true });
+  assert.equal(ambientTrack.paused, true);
+  assert.equal(closeTrack.volume, 1);
+
+  player.update(3602);
+  await Promise.resolve();
+  const resumedAmbientTrack = audios.find((audio) => !audio.paused && audio !== closeTrack);
+  assert.match(resumedAmbientTrack.src, /ambient\.mp3$/);
+  player.update(4502);
+  assert.ok(closeTrack.volume > 0 && closeTrack.volume < 1);
+  assert.ok(resumedAmbientTrack.volume > 0 && resumedAmbientTrack.volume < 1);
+  player.update(5402);
+  assert.equal(closeTrack.paused, true);
+  assert.equal(resumedAmbientTrack.volume, 1);
+});
+
+test("close approach starts a tagged track when entered before playback is unlocked", async () => {
+  const audios = [];
+  const player = createBackgroundMusic({
+    audioFactory: () => {
+      const audio = new FakeAudio();
+      audios.push(audio);
+      return audio;
+    },
+    random: () => 0
+  });
   player.update(0, { inCloseApproach: true });
+  assert.equal(audios.reduce((count, audio) => count + audio.playCount, 0), 0);
+  player.unlock();
   await Promise.resolve();
   const closeTrack = audios.find((audio) => !audio.paused);
   assert.match(closeTrack.src, /close-approach\.mp3$/);
-  player.update(1800, { inCloseApproach: true });
-  assert.equal(closeTrack.volume, 1);
-
-  player.update(1800, { inCloseApproach: true, speedPercent: 1 });
-  player.update(3300, { inCloseApproach: true, speedPercent: 1 });
-  player.update(3301, { speedPercent: 1 });
-  await Promise.resolve();
-  const ambientTrack = audios.find((audio) => !audio.paused && audio !== closeTrack);
-  assert.match(ambientTrack.src, /ambient\.mp3$/);
-
-  player.update(4201, { speedPercent: 1 });
-  assert.ok(closeTrack.volume > 0 && closeTrack.volume < 1);
-  assert.ok(ambientTrack.volume > 0 && ambientTrack.volume < 1);
-  player.update(5101, { speedPercent: 1 });
-  assert.equal(closeTrack.paused, true);
-  assert.equal(ambientTrack.volume, 1);
 });

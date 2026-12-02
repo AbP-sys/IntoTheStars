@@ -42,11 +42,12 @@ test("close-approach facts omit technical position and surface metadata and form
     const prefix = "const DESTINATION_FACTS = {};\n";
     const { createBodyFactsPanel } = await import(`data:text/javascript;base64,${Buffer.from(prefix + source).toString("base64")}`);
     const facts = createBodyFactsPanel();
-    const record = (id, name, orbitKm = 384400) => {
+    const record = (id, name, orbitKm = 384400, classification) => {
       const catalogRecord = {
         id,
         name,
         kind: "natural satellite",
+        classification,
         parentId: "naif:699",
         radiusKm: 1000,
         source: "https://ssd.jpl.nasa.gov",
@@ -82,6 +83,11 @@ test("close-approach facts omit technical position and surface metadata and form
     rows = textOfFacts();
     assert.match(rows, /Distance from Saturn 1\.2 million km/);
     assert.doesNotMatch(rows, /Position quality|Position snapshot|Rendered surface/);
+
+    facts.show(record("naif:199", "Mercury", 57_900_000, "Terrestrial planet"));
+    assert.match(textOfFacts(), /Classification Terrestrial planet/);
+    facts.show(record("naif:599", "Jupiter", 778_500_000, "Gas giant"));
+    assert.match(textOfFacts(), /Classification Gas giant/);
   } finally {
     for (const [name, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);

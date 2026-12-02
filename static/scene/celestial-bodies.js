@@ -2,8 +2,11 @@ import * as THREE from "three";
 import { AU_KM, BODY_DATA } from "/data/solar-system.js";
 import { createDestinationAdapter } from "/data/destination-adapter.js";
 
+const MOON_MEAN_ORBIT_KM = 384_400;
+
 export function addSolarSystemBodies(context) {
   const { scene, renderer, bodies, destinations, onTextureError } = context;
+  const orbitGuides = new Map();
   for (const data of BODY_DATA) {
     const position = data.orbitKm === 0
       ? new THREE.Vector3()
@@ -21,17 +24,27 @@ export function addSolarSystemBodies(context) {
     mesh.name = `${data.name} · true mean radius`;
     scene.add(mesh);
 
-    const body = { ...data, position, radiusAU, mesh };
+    const body = { ...data, classification: data.kind, position, radiusAU, mesh };
     bodies.set(body.id, body);
     destinations.set(body.id, body);
+    if (data.orbitKm > 0) {
+      orbitGuides.set(data.id, addOrbitLine(scene, position, new THREE.Vector3(), 0x9aafba, 0.2));
+    }
     if (data.id === "earth") addEarthAtmosphere(scene, bodies, radiusAU);
     if (data.id === "saturn") addSaturnRings(scene, onTextureError, position, radiusAU);
   }
 
-  addMoon(context);
+  addMoon(context, orbitGuides);
+
+  return (id, position, center = new THREE.Vector3()) => {
+    const guide = orbitGuides.get(id);
+    if (!guide) return;
+    guide.geometry.setFromPoints(createOrbitGuidePoints(center, position));
+    guide.geometry.computeBoundingSphere();
+  };
 }
 
-function addMoon(context) {
+function addMoon(context, orbitGuides) {
   const { scene, bodies, destinations, onTextureError } = context;
   const earth = bodies.get("earth");
   const fallbackRadiusAU = 1737.4 / AU_KM;
@@ -45,6 +58,8 @@ function addMoon(context) {
   moonMesh.visible = false;
   moonMesh.name = "Moon · awaiting fixed JPL Horizons snapshot";
   scene.add(moonMesh);
+  const meanMoonPosition = earth.position.clone().add(new THREE.Vector3(MOON_MEAN_ORBIT_KM / AU_KM, 0, 0));
+  orbitGuides.set("moon", addOrbitLine(scene, meanMoonPosition, earth.position, 0x9ca9aa, 0.28));
   const moonBody = {
     id: "moon",
     legacyId: "moon",
@@ -139,6 +154,34 @@ function addEarthAtmosphere(scene, bodies, radiusAU) {
   atmosphere.position.copy(bodies.get("earth").position);
   atmosphere.name = "Illustrative atmospheric rim";
   scene.add(atmosphere);
+}
+
+function addOrbitLine(parent, position, center, color, opacity) {
+  const line = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(createOrbitGuidePoints(center, position)),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false })
+  );
+  line.name = "Schematic circular snapshot-distance guide; not an ephemeris";
+  parent.add(line);
+  return line;
+}
+
+export function createOrbitGuidePoints(center, position) {
+  const radial = position.clone().sub(center);
+  const radius = radial.length();
+  if (radius === 0) return Array.from({ length: 256 }, () => center.clone());
+  radial.multiplyScalar(1 / radius);
+
+  const referenceAxis = Math.abs(radial.y) < 0.9
+    ? new THREE.Vector3(0, 1, 0)
+    : new THREE.Vector3(1, 0, 0);
+  const tangent = radial.clone().cross(referenceAxis).normalize();
+  return Array.from({ length: 256 }, (_, index) => {
+    const angle = (index / 256) * Math.PI * 2;
+    return center.clone()
+      .addScaledVector(radial, Math.cos(angle) * radius)
+      .addScaledVector(tangent, Math.sin(angle) * radius);
+  });
 }
 
 function addSaturnRings(scene, onTextureError, position, radiusAU) {

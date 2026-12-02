@@ -66,6 +66,7 @@ export function createDestinationAdapter({ bodies = new Map(), destinations = ne
       radiusSource: record.radiusSource ?? null,
       radiusIsFallback,
       kind: record.kind ?? "catalog object",
+      classification: record.classification ?? record.kind ?? "catalog object",
       orbitKm: parentDistanceKm,
       distanceReferenceName: getDistanceReferenceName(record, parentDestination, snapshot),
       positionQuality: "jpl-horizons-snapshot",

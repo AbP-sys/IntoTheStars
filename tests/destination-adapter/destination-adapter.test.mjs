@@ -41,7 +41,9 @@ test("adapter maps common ICRF kilometer snapshots to scene positions with expli
 
   assert.equal(earth.id, "naif:399");
   assert.equal(earth.legacyId, "earth");
+  assert.equal(earth.classification, "Terrestrial planet");
   assert.equal(moon.id, "jpl-sat:301");
+  assert.equal(moon.classification, "Planetary natural satellite");
   assert.equal(moon.positionQuality, "jpl-horizons-snapshot");
   assert.ok(Math.abs(moon.position.x - moonX / AU_KM) < 1e-12);
   assert.ok(Math.abs(moon.position.y - moonZ / AU_KM) < 1e-12);

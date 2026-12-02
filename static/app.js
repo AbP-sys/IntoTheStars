@@ -143,10 +143,7 @@ function animate(time) {
     timeMs: time
   });
   const inCloseApproach = explorerInterface.renderFlightFrame(flightSnapshot);
-  backgroundMusic.update(time, {
-    inCloseApproach,
-    speedPercent: flightController.actualSpeedPercent
-  });
+  backgroundMusic.update(time, { inCloseApproach });
   if (time - nearbyUpdateTime >= 160) {
     nearbyUpdateTime = time;
     const activeRegion = flightSnapshot.selectedTarget?.isRegion
@@ -182,6 +179,14 @@ function registerCatalogRecord(record, { navigation = true, contextual = false, 
     if (mesh) {
       mesh.position.copy(aliasDestination.position);
       if (aliasDestination.positionQuality === "jpl-horizons-snapshot") mesh.visible = true;
+    }
+    sceneRuntime.updateOrbitGuide(aliasId, aliasDestination.position,
+      aliasId === "moon" ? bodies.get("earth").position : undefined);
+    if (aliasId === "earth") {
+      const moon = destinations.get("moon");
+      if (moon?.positionQuality === "jpl-horizons-snapshot") {
+        sceneRuntime.updateOrbitGuide("moon", moon.position, aliasDestination.position);
+      }
     }
     destination = aliasDestination;
   }
