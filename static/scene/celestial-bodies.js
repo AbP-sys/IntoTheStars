@@ -91,14 +91,14 @@ function addSunGlow(scene, position, radiusAU) {
   starburstCanvas.width = canvas.width;
   starburstCanvas.height = canvas.height;
   const starburstContext = starburstCanvas.getContext("2d");
-  const lengths = [1, 0.78, 0.94, 0.83, 0.97, 0.72, 0.91, 0.8, 1, 0.76, 0.92, 0.85];
+  const lengths = [1, 0.48, 0.83, 0.43, 0.92, 0.62, 0.51, 0.8, 0.86, 0.5, 0.88, 0.6];
   starburstContext.globalCompositeOperation = "lighter";
   for (let index = 0; index < lengths.length; index += 1) {
     starburstContext.save();
     starburstContext.translate(center, center);
     starburstContext.rotate(index * Math.PI * 2 / lengths.length + 0.08);
     starburstContext.globalAlpha = index % 3 === 0 ? 1 : 0.75;
-    starburstContext.drawImage(rayCanvas, 0, -rayCanvas.height / 2, center * lengths[index] * 0.7, rayCanvas.height);
+    starburstContext.drawImage(rayCanvas, 0, -rayCanvas.height / 2, center * lengths[index] * 0.49, rayCanvas.height);
     starburstContext.restore();
   }
 
